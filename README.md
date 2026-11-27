@@ -15,3 +15,9 @@ Run `npm run build`, deploy the `dist` folder to a static HTTPS host (at the dom
 - Broadcast sender identity and permissions need verification with the installed SDK. Player initiative edits and dice broadcasts require multiplayer testing; rolls are client-generated, not cheat-proof.
 - Reset preserves combatants, clears round and active turn. New creatures default to 10 HP, 10 AC, 0 initiative. Ties use insertion order. Zero-HP creatures are not automatically skipped. Dead is a tracker label, not a D&D death ruling.
 - Future ideas (conditions, concentration, death saves, full combat log, notes, presets) are not included.
+
+## v0.2 integration patch
+Removes the nonexistent room.getId call, stores a generated room key in room metadata, initializes party and room listeners, maps broadcast connection IDs to player IDs when the SDK exposes them, and adds compact expandable rows and token portraits. Old local encounter data may not be found after the room-key change. GM must keep the popover open for player edit requests and join synchronization. Room metadata views are not confidential from other clients; HP/AC remain local. SDK compatibility and real multiplayer behavior require testing. Existing imported tokens without portraits are refreshed when possible; reselect and import them to refresh without duplication.
+
+## v0.2.1 — Token context menu
+GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. Requests are queued in room metadata and imported when the GM tracker opens (or immediately if already open). Existing token IDs are deduplicated. Import request IDs are retained in local encounter storage; queued requests are retained in room metadata in this prototype. Reinstall the extension if the new background page does not load after deployment. SDK integration requires live testing.
