@@ -21,3 +21,11 @@ Removes the nonexistent room.getId call, stores a generated room key in room met
 
 ## v0.2.1 — Token context menu
 GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. Requests are queued in room metadata and imported when the GM tracker opens (or immediately if already open). Existing token IDs are deduplicated. Import request IDs are retained in local encounter storage; queued requests are retained in room metadata in this prototype. Reinstall the extension if the new background page does not load after deployment. SDK integration requires live testing.
+
+## v0.3.0 — Battlefield integration
+- Map-linked combatants derive ownership from Owlbear item `createdUserId`; manual entries keep manual assignment. The extension's Edit Own Initiative setting still gates edits. Full native permission-policy mapping (including shared control) is not implemented.
+- Expand a combatant to save a modifier or roll initiative (GM or assigned player). Player requests are resolved by the GM popover, which must remain open.
+- Duplicate names receive numeric suffixes; importing the same token ID does not duplicate it.
+- The background page watches scene-item changes for token deletion and creates per-client translucent red local overlays for the active token. Deletions while the GM popover is closed are queued and applied to GM state on reopening; player lists filter deleted tokens, but turn advancement may wait for GM reopening. Deletion detection requires the background page to be running and watching the relevant scene.
+- Overlay size is estimated from image dimensions and scale; test unusual token anchors and scene transitions.
+- Replace all source files, run npm install and npm run build, deploy, reinstall the manifest. SDK integration has not been live-tested.
