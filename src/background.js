@@ -1,8 +1,10 @@
-import OBR from '@owlbear-rodeo/sdk';
+import OBR, { buildShape } from '@owlbear-rodeo/sdk';
 const KEY='com.phantominitiative.tracker';
 let queue=Promise.resolve();
 OBR.onReady(async()=>{
-  if(await OBR.player.getRole()!=='GM')return;
+  const gm=await OBR.player.getRole()==='GM', me=await OBR.player.getId();
+  startSceneWatch(gm,me).catch(console.error);
+  if(!gm)return;
   await OBR.contextMenu.create({
     id:KEY+'/add-token',
     icons:[{icon:'/icon.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],
@@ -15,7 +17,7 @@ OBR.onReady(async()=>{
         const key=KEY+'/imports/'+owner;
         const metadata=await OBR.room.getMetadata();
         const previous=Array.isArray(metadata[key])?metadata[key]:[];
-        const request={id:crypto.randomUUID(),items:items.map(i=>({id:i.id,name:i.name,image:i.image?.url||''}))};
+        const request={id:crypto.randomUUID(),items:items.map(i=>({id:i.id,name:i.name,image:i.image?.url||'',owner:i.createdUserId||''}))};
         await OBR.room.setMetadata({[key]:[...previous,request]});
         await OBR.notification.show('Queued for Phantom Initiative: '+items.length+' token(s). Open the tracker to view them.');
       }).catch(console.error);
@@ -23,3 +25,30 @@ OBR.onReady(async()=>{
     }
   });
 });
+
+// Local overlays are rendered independently for each viewer; they are not map tokens.
+async function startSceneWatch(gm,me){
+  const DELETED=KEY+'/deleted', MARK=KEY+'/highlight';
+  let known=null, metadata=await OBR.room.getMetadata(), serial=Promise.resolve(), current='', markerId=null;
+  const enqueue=fn=>{serial=serial.then(fn).catch(e=>console.warn('Phantom scene integration',e));return serial};
+  async function highlight(items){
+    const data=metadata[KEY]||{}, target=gm?data.activeToken:data.views?.[me]?.activeToken;
+    const token=items.find(i=>i.id===target&&i.layer==='CHARACTER');
+    const signature=token?JSON.stringify([token.id,token.position,token.scale,token.image,token.grid]):'';
+    if(signature===current)return;
+    if(markerId){await OBR.scene.local.deleteItems([markerId]);markerId=null;current=''}
+    if(!token){current='';return}
+    const w=Math.abs((token.image?.width||150)*(token.scale?.x||1)),h=Math.abs((token.image?.height||150)*(token.scale?.y||1));
+    const marker=buildShape().shapeType('CIRCLE').width(w*1.05).height(h*1.05).position(token.position).layer('ATTACHMENT').fillColor('#ff1738').fillOpacity(0.17).strokeColor('#ff1738').strokeOpacity(0.65).strokeWidth(2).name('Phantom current turn').locked(true).metadata({[MARK]:true}).build();
+    await OBR.scene.local.addItems([marker]);markerId=marker.id;current=signature;
+  }
+  async function scan(items,track=true){
+    const ids=new Set(items.filter(i=>i.layer==='CHARACTER').map(i=>i.id));
+    if(gm&&track&&known){const removed=[...known].filter(id=>!items.some(i=>i.id===id));if(removed.length){const m=await OBR.room.getMetadata();const linked=new Set(Object.values(m[KEY]?.views||{}).flatMap(v=>v.units.map(u=>u.token)));const gone=removed.filter(id=>linked.has(id)||id===m[KEY]?.activeToken|| (m[KEY+'/trackedTokens']||[]).includes(id));if(gone.length){metadata={...m,[DELETED]:[...new Set([...(m[DELETED]||[]),...gone])]};await OBR.room.setMetadata({[DELETED]:metadata[DELETED]})}}}
+    known=ids;await highlight(items);
+  }
+  OBR.scene.items.onChange(items=>enqueue(()=>scan(items)));
+  OBR.room.onMetadataChange(m=>{metadata=m;enqueue(async()=>{if(await OBR.scene.isReady())await highlight(await OBR.scene.items.getItems())})});
+  OBR.scene.onReadyChange(ready=>{known=null;current='';markerId=null;if(ready)enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)})});
+  if(await OBR.scene.isReady())await enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)});
+}
