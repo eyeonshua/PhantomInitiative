@@ -1,2 +1,17 @@
-# PhantomInitiative
-Combat Tracker for Owlbear
+# Phantom Initiative v0.1
+
+Prototype for Owlbear Rodeo. Requires Node.js 20+.
+
+## Local demo
+Run `npm install`, then `npm run dev`. Open the localhost URL printed by Vite. The standalone page runs a local GM demo.
+
+## Owlbear integration
+Run `npm run build`, deploy the `dist` folder to a static HTTPS host (at the domain root), and add the hosted `/manifest.json` URL in Owlbear Rodeo's extension manager. Test in a disposable room with a GM and a separate player account.
+
+## Limitations
+- SDK dependency and integration calls are provisional; no live SDK build or Owlbear room testing was possible in the authoring environment.
+- One authoritative GM/browser per room. Private HP, maximum HP and AC are saved locally in that browser, not in shared metadata. Clearing browser storage or switching browsers loses private encounter data.
+- Per-player views are stored in room metadata. The interface respects individual visibility settings, but technically inclined players may inspect another player's shared view. Global hiding removes that field from all published views. Initiative ordering itself remains visible.
+- Broadcast sender identity and permissions need verification with the installed SDK. Player initiative edits and dice broadcasts require multiplayer testing; rolls are client-generated, not cheat-proof.
+- Reset preserves combatants, clears round and active turn. New creatures default to 10 HP, 10 AC, 0 initiative. Ties use insertion order. Zero-HP creatures are not automatically skipped. Dead is a tracker label, not a D&D death ruling.
+- Future ideas (conditions, concentration, death saves, full combat log, notes, presets) are not included.
