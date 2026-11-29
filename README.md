@@ -1,3 +1,7 @@
+# v0.4.1 — Highlight hotfix
+
+Active-turn overlays are attached to the token and sized at 114% of its rendered dimensions. The overlay remains local to each viewer, below the token, with existing color and opacity settings. Attachment behavior requires live Owlbear testing.
+
 # Phantom Initiative v0.1
 
 Prototype for Owlbear Rodeo. Requires Node.js 20+.

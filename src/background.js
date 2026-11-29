@@ -47,7 +47,9 @@ async function startSceneWatch(gm,me){
     const dx=((token.image?.width||dpi)/2-anchor.x)*(token.scale?.x||1)*ratio,dy=((token.image?.height||dpi)/2-anchor.y)*(token.scale?.y||1)*ratio;
     const a=(token.rotation||0)*Math.PI/180;
     const center={x:token.position.x+dx*Math.cos(a)-dy*Math.sin(a),y:token.position.y+dx*Math.sin(a)+dy*Math.cos(a)};
-    const marker=buildShape().shapeType('CIRCLE').width(w*1.02).height(h*1.02).position(center).layer('CHARACTER').fillColor(color).fillOpacity(opacity).strokeColor(color).strokeOpacity(opacity).strokeWidth(2).name('Phantom current turn').locked(true).metadata({[MARK]:true}).build();
+    const marker=buildShape().shapeType('CIRCLE').width(w*1.14).height(h*1.14).position(center).layer('CHARACTER').fillColor(color).fillOpacity(opacity).strokeColor(color).strokeOpacity(opacity).strokeWidth(2).name('Phantom current turn').locked(true).metadata({[MARK]:true}).build();
+    // Attach the local overlay to the real map token so it follows dragging.
+    marker.attachedTo=token.id;
     marker.zIndex=(token.zIndex??0)-1;
     await OBR.scene.local.addItems([marker]);markerId=marker.id;current=signature;
   }
