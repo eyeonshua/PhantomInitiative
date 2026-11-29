@@ -7,7 +7,7 @@ OBR.onReady(async()=>{
   if(!gm)return;
   await OBR.contextMenu.create({
     id:KEY+'/add-token',
-    icons:[{icon:'/icon.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],
+    icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],
     onClick(context){
       const items=context.items.filter(i=>i.layer==='CHARACTER');
       if(!items.length)return;
@@ -34,12 +34,21 @@ async function startSceneWatch(gm,me){
   async function highlight(items){
     const data=metadata[KEY]||{}, target=gm?data.activeToken:data.views?.[me]?.activeToken;
     const token=items.find(i=>i.id===target&&i.layer==='CHARACTER');
-    const signature=token?JSON.stringify([token.id,token.position,token.scale,token.image,token.grid]):'';
+    const color=/^#[0-9a-f]{6}$/i.test(data.highlight?.color||'')?data.highlight.color:'#ff1738';
+    const opacity=Number.isFinite(data.highlight?.opacity)?Math.max(0,Math.min(1,data.highlight.opacity)):0.25;
+    const signature=token?JSON.stringify([token.id,token.position,token.scale,token.image,token.grid,token.rotation,token.visible,token.zIndex,color,opacity]):'';
     if(signature===current)return;
     if(markerId){await OBR.scene.local.deleteItems([markerId]);markerId=null;current=''}
-    if(!token){current='';return}
-    const w=Math.abs((token.image?.width||150)*(token.scale?.x||1)),h=Math.abs((token.image?.height||150)*(token.scale?.y||1));
-    const marker=buildShape().shapeType('CIRCLE').width(w*1.05).height(h*1.05).position(token.position).layer('ATTACHMENT').fillColor('#ff1738').fillOpacity(0.17).strokeColor('#ff1738').strokeOpacity(0.65).strokeWidth(2).name('Phantom current turn').locked(true).metadata({[MARK]:true}).build();
+    if(!token||(!gm&&token.visible===false)){current='';return}
+    const dpi=await OBR.scene.grid.getDpi();
+    const ratio=dpi/(token.grid?.dpi||dpi);
+    const w=Math.abs((token.image?.width||dpi)*(token.scale?.x||1)*ratio),h=Math.abs((token.image?.height||dpi)*(token.scale?.y||1)*ratio);
+    const anchor=token.grid?.offset||{x:(token.image?.width||dpi)/2,y:(token.image?.height||dpi)/2};
+    const dx=((token.image?.width||dpi)/2-anchor.x)*(token.scale?.x||1)*ratio,dy=((token.image?.height||dpi)/2-anchor.y)*(token.scale?.y||1)*ratio;
+    const a=(token.rotation||0)*Math.PI/180;
+    const center={x:token.position.x+dx*Math.cos(a)-dy*Math.sin(a),y:token.position.y+dx*Math.sin(a)+dy*Math.cos(a)};
+    const marker=buildShape().shapeType('CIRCLE').width(w*1.02).height(h*1.02).position(center).layer('CHARACTER').fillColor(color).fillOpacity(opacity).strokeColor(color).strokeOpacity(opacity).strokeWidth(2).name('Phantom current turn').locked(true).metadata({[MARK]:true}).build();
+    marker.zIndex=(token.zIndex??0)-1;
     await OBR.scene.local.addItems([marker]);markerId=marker.id;current=signature;
   }
   async function scan(items,track=true){

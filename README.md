@@ -29,3 +29,11 @@ GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. 
 - The background page watches scene-item changes for token deletion and creates per-client translucent red local overlays for the active token. Deletions while the GM popover is closed are queued and applied to GM state on reopening; player lists filter deleted tokens, but turn advancement may wait for GM reopening. Deletion detection requires the background page to be running and watching the relevant scene.
 - Overlay size is estimated from image dimensions and scale; test unusual token anchors and scene transitions.
 - Replace all source files, run npm install and npm run build, deploy, reinstall the manifest. SDK integration has not been live-tested.
+
+## v0.4.0 — Tactical controls
+- Versioned transparent sword action icon; reinstall the manifest to refresh it.
+- GM settings: highlight color and opacity, hide non-owned tracker entries until Start, private GM rolls. Private rolls are logged locally and never broadcast; initiative totals remain subject to initiative visibility settings.
+- Current-turn local marker uses CHARACTER layer and a lower zIndex than its token, with grid DPI and anchor compensation and a 1.02 size factor. Verify actual renderer ordering and unusual token sizes in a room.
+- Temporary HP is separate from normal HP; negative quick adjustments consume temporary HP first, healing restores normal HP only. Owner stat form saves HP, AC and temporary HP, not maximum HP. GM may disable own-stat editing per player.
+- Owner stats are included only in their intended player view, but room metadata is shared and not confidential. Ownership still uses createdUserId, not full native permissions. GM popover must stay open for requests. Hidden pre-combat combatants are omitted from player views, not removed or hidden on the map; other room metadata can still expose token IDs. No live SDK build or room testing performed.
+- Update all files and regenerate package-lock.json with npm install before committing; verify production manifest version before reinstalling.
