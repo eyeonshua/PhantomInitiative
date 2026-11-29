@@ -2,7 +2,7 @@
   "name": "Phantom Initiative",
   "version": "0.3.0",
   "manifest_version": 1,
-  "author": "Phantom Initiative",
+  "author": "eyeonshua",
   "description": "A stylish D&D combat tracker.",
   "icon": "/icon.svg",
   "action": {
