@@ -7,7 +7,7 @@
   "icon": "/sword-v4.svg",
   "action": {
     "title": "Phantom Initiative",
-    "icon": "/icon.svg",
+    "icon": "/sword-v4.svg",
     "popover": "/",
     "height": 620,
     "width": 440
