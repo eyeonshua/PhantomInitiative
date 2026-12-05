@@ -4,10 +4,10 @@
   "manifest_version": 1,
   "author": "eyeonshua",
   "description": "A stylish D&D combat tracker.",
-  "icon": "/sword-v4.svg",
+  "icon": "/icon.svg",
   "action": {
     "title": "Phantom Initiative",
-    "icon": "/sword-v4.svg",
+    "icon": "/floating-tentacles.svg",
     "popover": "/",
     "height": 620,
     "width": 440
