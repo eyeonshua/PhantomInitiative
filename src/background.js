@@ -5,25 +5,50 @@ OBR.onReady(async()=>{
   const gm=await OBR.player.getRole()==='GM', me=await OBR.player.getId();
   startSceneWatch(gm,me).catch(console.error);
   if(!gm)return;
-  await OBR.contextMenu.create({
-    id:KEY+'/add-token',
-    icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],
-    onClick(context){
-      const items=context.items.filter(i=>i.layer==='CHARACTER');
-      if(!items.length)return;
-      queue=queue.catch(console.error).then(async()=>{
-        if(await OBR.player.getRole()!=='GM')return;
-        const owner=await OBR.player.getId();
-        const key=KEY+'/imports/'+owner;
-        const metadata=await OBR.room.getMetadata();
-        const previous=Array.isArray(metadata[key])?metadata[key]:[];
-        const request={id:crypto.randomUUID(),items:items.map(i=>({id:i.id,name:i.name,image:i.image?.url||'',owner:i.createdUserId||''}))};
-        await OBR.room.setMetadata({[key]:[...previous,request]});
-        await OBR.notification.show('Queued for Phantom Initiative: '+items.length+' token(s). Open the tracker to view them.');
-      }).catch(console.error);
-      return queue;
+  const importKey=KEY+'/imports/'+me, consumedKey=KEY+'/consumed/'+me;
+  const menuIds={add:KEY+'/add-token',remove:KEY+'/remove-token'};
+  let menuSerial=Promise.resolve(), signature=null, registered=new Set();
+  function effectiveTokens(metadata){
+    const ids=new Set(metadata[KEY+'/trackedTokens']||[]);
+    const consumed=new Set(metadata[consumedKey]||[]);
+    for(const request of metadata[importKey]||[]){
+      if(!request?.id||consumed.has(request.id))continue;
+      for(const item of request.items||[]){if(request.action==='remove')ids.delete(item.id);else ids.add(item.id)}
     }
-  });
+    for(const id of metadata[KEY+'/deleted']||[])ids.delete(id);
+    return ids;
+  }
+  function requestAction(action,context){
+    const items=context.items.filter(i=>i.layer==='CHARACTER');
+    return queue=queue.catch(console.error).then(async()=>{
+      if(await OBR.player.getRole()!=='GM')return;
+      const metadata=await OBR.room.getMetadata(), tracked=effectiveTokens(metadata);
+      const selected=items.filter(i=>action==='remove'?tracked.has(i.id):!tracked.has(i.id));
+      if(!selected.length)return;
+      const previous=Array.isArray(metadata[importKey])?metadata[importKey]:[];
+      const request={id:crypto.randomUUID(),action,items:selected.map(i=>({id:i.id,name:i.name,image:i.image?.url||'',owner:i.createdUserId||''}))};
+      await OBR.room.setMetadata({[importKey]:[...previous,request]});
+      await OBR.notification.show((action==='remove'?'Remove':'Add')+' queued for '+selected.length+' token(s).');
+    }).catch(console.error);
+  }
+  function refreshMenus(metadata){
+    menuSerial=menuSerial.catch(console.error).then(async()=>{
+      const ids=[...effectiveTokens(metadata)].sort(), next=JSON.stringify(ids);
+      if(next===signature)return;
+      for(const action of [...registered]){await OBR.contextMenu.remove(menuIds[action]);registered.delete(action)}
+      const character={key:'layer',value:'CHARACTER'};
+      await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[character,...ids.map(id=>({key:'id',value:id,operator:'!='}))]}}],onClick:context=>requestAction('add',context)});
+      registered.add('add');
+      if(ids.length){
+        await OBR.contextMenu.create({id:menuIds.remove,icons:[{icon:'/sword-v4.svg',label:'Remove from Phantom Initiative',filter:{roles:['GM'],every:[character],some:ids.map(id=>({key:'id',value:id}))}}],onClick:context=>requestAction('remove',context)});
+        registered.add('remove');
+      }
+      signature=next;
+    }).catch(e=>{signature=null;console.warn('Phantom context menus',e)});
+    return menuSerial;
+  }
+  OBR.room.onMetadataChange(refreshMenus);
+  await refreshMenus(await OBR.room.getMetadata());
 });
 
 // Local overlays are rendered independently for each viewer; they are not map tokens.
