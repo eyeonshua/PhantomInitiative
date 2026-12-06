@@ -1,7 +1,3 @@
-# v0.4.1 — Highlight hotfix
-
-Active-turn overlays are attached to the token and sized at 114% of its rendered dimensions. The overlay remains local to each viewer, below the token, with existing color and opacity settings. Attachment behavior requires live Owlbear testing.
-
 # Phantom Initiative v0.1
 
 Prototype for Owlbear Rodeo. Requires Node.js 20+.
@@ -48,3 +44,13 @@ GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. 
 - Clear all removes every combatant, resets rounds and active turn, and discards pending import requests already present at clearing time. Map tokens, settings and roll feed remain.
 - Group rolls respect private GM rolls.
 - SDK context menu filters and live multiplayer behavior require testing.
+
+
+## v0.5.1 — UI hotfix
+- Restores the compact Persona-inspired theme by embedding the complete stylesheet directly in `index.html`. The app no longer needs a separate generated CSS asset to render correctly. Edit the `<style id="phantom-styles">` block in `index.html` for future visual changes; `src/style.css` is retained as an archived reference.
+- Adds a visible version marker in the tracker header and a versioned popover URL.
+- Adds revalidation headers for the main HTML and background HTML; keeps existing CORS and manifest settings.
+- Synchronizes the version fields in the package, lockfile and manifest.
+- Preserves the user's custom icons, existing encounter functionality and storage keys. No changes to background combat logic.
+- Run `npm ci`, `npm run build`, and `node --test test/*.test.cjs` locally. Check `dist/index.html` includes the embedded styles, then commit and verify the production manifest before reinstalling.
+- The exact cause of the hosted stylesheet failure has not been confirmed. This is a defensive fix; a fresh production deployment and live Owlbear testing are still required.
