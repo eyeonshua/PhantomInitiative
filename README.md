@@ -1,81 +1,216 @@
-# Phantom Initiative v0.1
+# ⚔️ Phantom Initiative
 
-Prototype for Owlbear Rodeo. Requires Node.js 20+.
+**Take control of the battlefield.**
 
-## Local demo
-Run `npm install`, then `npm run dev`. Open the localhost URL printed by Vite. The standalone page runs a local GM demo.
+Phantom Initiative is a combat tracker extension for [Owlbear Rodeo](https://www.owlbear.rodeo/), designed for Dungeons & Dragons 5e. It brings initiative, turn management, health tracking, dice rolling, and battlefield tools together in a compact interface inspired by the bold black, red, and white menus of Persona 5.
 
-## Owlbear integration
-Run `npm run build`, deploy the `dist` folder to a static HTTPS host (at the domain root), and add the hosted `/manifest.json` URL in Owlbear Rodeo's extension manager. Test in a disposable room with a GM and a separate player account.
+Built for Dungeon Masters and players alike, Phantom Initiative helps keep combat organized without constantly switching between tools or interrupting the flow of a session.
 
-## Limitations
-- SDK dependency and integration calls are provisional; no live SDK build or Owlbear room testing was possible in the authoring environment.
-- One authoritative GM/browser per room. Private HP, maximum HP and AC are saved locally in that browser, not in shared metadata. Clearing browser storage or switching browsers loses private encounter data.
-- Per-player views are stored in room metadata. The interface respects individual visibility settings, but technically inclined players may inspect another player's shared view. Global hiding removes that field from all published views. Initiative ordering itself remains visible.
-- Broadcast sender identity and permissions need verification with the installed SDK. Player initiative edits and dice broadcasts require multiplayer testing; rolls are client-generated, not cheat-proof.
-- Reset preserves combatants, clears round and active turn. New creatures default to 10 HP, 10 AC, 0 initiative. Ties use insertion order. Zero-HP creatures are not automatically skipped. Dead is a tracker label, not a D&D death ruling.
-- Future ideas (conditions, concentration, death saves, full combat log, notes, presets) are not included.
+**Current version:** 0.5.5 · **Status:** Active development
 
-## v0.2 integration patch
-Removes the nonexistent room.getId call, stores a generated room key in room metadata, initializes party and room listeners, maps broadcast connection IDs to player IDs when the SDK exposes them, and adds compact expandable rows and token portraits. Old local encounter data may not be found after the room-key change. GM must keep the popover open for player edit requests and join synchronization. Room metadata views are not confidential from other clients; HP/AC remain local. SDK compatibility and real multiplayer behavior require testing. Existing imported tokens without portraits are refreshed when possible; reselect and import them to refresh without duplication.
+## Installation
 
-## v0.2.1 — Token context menu
-GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. Requests are queued in room metadata and imported when the GM tracker opens (or immediately if already open). Existing token IDs are deduplicated. Import request IDs are retained in local encounter storage; queued requests are retained in room metadata in this prototype. Reinstall the extension if the new background page does not load after deployment. SDK integration requires live testing.
+Copy the following extension manifest URL:
 
-## v0.3.0 — Battlefield integration
-- Map-linked combatants derive ownership from Owlbear item `createdUserId`; manual entries keep manual assignment. The extension's Edit Own Initiative setting still gates edits. Full native permission-policy mapping (including shared control) is not implemented.
-- Expand a combatant to save a modifier or roll initiative (GM or assigned player). Player requests are resolved by the GM popover, which must remain open.
-- Duplicate names receive numeric suffixes; importing the same token ID does not duplicate it.
-- The background page watches scene-item changes for token deletion and creates per-client translucent red local overlays for the active token. Deletions while the GM popover is closed are queued and applied to GM state on reopening; player lists filter deleted tokens, but turn advancement may wait for GM reopening. Deletion detection requires the background page to be running and watching the relevant scene.
-- Overlay size is estimated from image dimensions and scale; test unusual token anchors and scene transitions.
-- Replace all source files, run npm install and npm run build, deploy, reinstall the manifest. SDK integration has not been live-tested.
+```text
+https://phantom-initiative.vercel.app/manifest.json
+```
 
-## v0.4.0 — Tactical controls
-- Versioned transparent sword action icon; reinstall the manifest to refresh it.
-- GM settings: highlight color and opacity, hide non-owned tracker entries until Start, private GM rolls. Private rolls are logged locally and never broadcast; initiative totals remain subject to initiative visibility settings.
-- Current-turn local marker uses CHARACTER layer and a lower zIndex than its token, with grid DPI and anchor compensation and a 1.02 size factor. Verify actual renderer ordering and unusual token sizes in a room.
-- Temporary HP is separate from normal HP; negative quick adjustments consume temporary HP first, healing restores normal HP only. Owner stat form saves HP, AC and temporary HP, not maximum HP. GM may disable own-stat editing per player.
-- Owner stats are included only in their intended player view, but room metadata is shared and not confidential. Ownership still uses createdUserId, not full native permissions. GM popover must stay open for requests. Hidden pre-combat combatants are omitted from player views, not removed or hidden on the map; other room metadata can still expose token IDs. No live SDK build or room testing performed.
-- Update all files and regenerate package-lock.json with npm install before committing; verify production manifest version before reinstalling.
+1. Open your Owlbear Rodeo dashboard and go to **Extensions**.
+2. Choose **Add a custom extension** and paste the URL above.
+3. Add Phantom Initiative and enable it in your room.
+4. Click the crossed-swords icon in the room toolbar to open the tracker.
 
-## v0.5.0 — Encounter Management
-- Expand a combatant and choose Group roll (N) to roll once for all combatants sharing its original, case-sensitive name. The entered modifier and result apply to all members; HP and turns stay separate. GM only.
-- GM right-click menus now distinguish tracked and untracked character tokens. Mixed selections offer removal of tracked tokens; select untracked tokens separately to import. Requests are queued if the tracker is closed.
-- Clear all removes every combatant, resets rounds and active turn, and discards pending import requests already present at clearing time. Map tokens, settings and roll feed remain.
-- Group rolls respect private GM rolls.
-- SDK context menu filters and live multiplayer behavior require testing.
+Players can access the extension in the enabled room or install it using the same link if needed. No additional software is required to use the hosted extension.
 
+## Features
 
-## v0.5.1 — UI hotfix
-- Restores the compact Persona-inspired theme by embedding the complete stylesheet directly in `index.html`. The app no longer needs a separate generated CSS asset to render correctly. Edit the `<style id="phantom-styles">` block in `index.html` for future visual changes; `src/style.css` is retained as an archived reference.
-- Adds a visible version marker in the tracker header and a versioned popover URL.
-- Adds revalidation headers for the main HTML and background HTML; keeps existing CORS and manifest settings.
-- Synchronizes the version fields in the package, lockfile and manifest.
-- Preserves the user's custom icons, existing encounter functionality and storage keys. No changes to background combat logic.
-- Run `npm ci`, `npm run build`, and `node --test test/*.test.cjs` locally. Check `dist/index.html` includes the embedded styles, then commit and verify the production manifest before reinstalling.
-- The exact cause of the hosted stylesheet failure has not been confirmed. This is a defensive fix; a fresh production deployment and live Owlbear testing are still required.
+### Initiative Tracking
 
-## v0.5.2 — Context menu and scrollbar
-- Independent GM Add and Remove context menus; Remove filters by tracked token IDs, with periodic metadata reconciliation. Add remains available and ignores duplicates.
-- Remove requests affect only selected registered IDs and are processed by the GM tracker; map tokens are preserved.
-- Inline red/dark scrollbar styling for the tracker and roll feed. Host-owned scrollbars cannot be styled by the iframe.
-- Background and popover URLs versioned to reduce stale deployment issues.
+Manage the entire encounter from a single initiative list.
 
-## v0.5.3 — Context menu hotfix
-- Removed the visible version from the tracker header.
-- Rebuild Add and Remove filters together from tracked token IDs and pending context-menu requests. Imports from the Selected Map Tokens button already publish these IDs through room metadata.
-- Registered tokens offer Remove instead of Add; removal targets exact IDs. Mixed selections prioritize removing tracked members.
+- Add player characters, monsters, NPCs, and manually created combatants.
+- Automatically sort combatants from highest to lowest initiative.
+- Set initiative manually or roll directly from the tracker.
+- Save individual initiative modifiers, including positive and negative bonuses.
+- Roll initiative using `1d20 + modifier`.
+- Allow authorized players to roll and edit initiative for their own characters.
+- Automatically number creatures with identical names, such as Goblin 1, Goblin 2, and Goblin 3, without renaming their map tokens.
 
-# v0.5.4 — Context menu reliability hotfix
-- The GM tracker checks the latest import/removal mailbox on metadata events and every second while open.
-- Right-click requests contain only token IDs; the tracker fetches current character data from the scene.
-- Processed requests are pruned by the background writer on the next action; acknowledgements are compacted when processing new requests.
-- Menu refresh reads current metadata instead of potentially stale event snapshots.
-- A historical deletion record no longer blocks an existing character from being imported or causes it to be removed without checking the scene.
+### Group Initiative
 
-## v0.5.5 — Bulk context menu hotfix
-- Uses one scene-token membership metadata flag instead of per-ID context menu filters.
-- Registers Add and Remove once; synchronizes membership after queue, tracker and scene updates.
-- All-tracked and mixed selections offer Remove; untracked-only selections offer Add.
-- Removal targets selected tracked IDs only. Map tokens remain intact.
-- Simulated tests cover repeated eight-token add/remove and individual removal.
+Prepare large encounters without rolling separately for every identical monster.
+
+Expand a combatant that shares its original name with another combatant, enter its initiative modifier, and select **Group Roll**. One D20 roll is applied to every matching creature in the group.
+
+Group members share an initiative value and modifier but retain separate turns, HP, temporary HP, and AC. Matching uses the original, case-sensitive creature name rather than its numbered display name. Individual initiative rolls remain available.
+
+### Owlbear Rodeo Token Integration
+
+Manage your combatants directly from the battlefield.
+
+- **Right-click → Add to Phantom Initiative:** Import a character token or a selection of character tokens.
+- **Right-click → Remove from Phantom Initiative:** Remove registered tokens from the tracker without deleting them from the map.
+- **Selected Map Tokens:** Import the current map selection from inside the tracker.
+- **Token portraits:** Automatically display imported character artwork beside initiative values.
+- **Duplicate protection:** The same physical token cannot be added twice.
+- **Automatic removal:** Deleting a linked token from the scene is detected and its combatant is removed when the GM tracker processes the update.
+- **Background requests:** Right-click actions can be queued while the tracker is closed and processed when the GM opens it.
+
+The Add and Remove context menu options adapt to whether selected character tokens are already in initiative. For mixed selections, Remove targets registered tokens only. Multiple identical creatures are distinguished by their unique token IDs, so removing one does not remove the others.
+
+### Turn and Round Management
+
+| Control | Function |
+| --- | --- |
+| **Start** | Begin combat at round one with the highest-initiative combatant. |
+| **Prev** | Return to the previous turn, including the previous round when applicable. |
+| **Next** | Advance to the next combatant and automatically increase the round counter when the order loops. |
+| **Reset** | End combat and reset the round counter while keeping combatants and their statistics. |
+| **Clear All** | Remove every combatant and reset combat while preserving map tokens, settings, and the roll feed. |
+
+The active combatant is emphasized in the tracker, and players can see the current turn when permitted by the GM. Reset and Clear All require confirmation.
+
+### Battlefield Highlight
+
+Easily identify whose turn it is without searching through the map.
+
+- A translucent circular highlight appears beneath the active map token.
+- The highlight is attached to the token and follows its movement.
+- It transfers to the next active token as combat progresses.
+- The GM can customize its color and opacity from **Settings → Battlefield**.
+- The highlight is sized at approximately 114% of the token's dimensions to remain visible around its artwork.
+- Resetting or clearing combat removes the active highlight.
+
+Highlights are local visual overlays, not additional permanent map tokens. Their visibility follows the viewer's current-turn access and token visibility.
+
+### Health and Armor Class
+
+Expand a combatant to manage its combat statistics.
+
+| Statistic | Description |
+| --- | --- |
+| **HP** | Current hit points. |
+| **MAX** | Maximum hit points. |
+| **AC** | Armor Class. |
+| **TEMP** | Temporary hit points. |
+
+The GM can edit all four values. Authorized players can view their own statistics and edit their current HP, AC, and temporary HP. Maximum HP remains editable by the GM only.
+
+#### Automatic Health Indicators
+
+| Indicator | Condition |
+| --- | --- |
+| 🟢 **Healthy** | Above 50% maximum HP. |
+| 🟡 **Bloodied** | At or below 50% maximum HP, but above zero. |
+| 🔴 **Dead** | At zero HP. |
+
+Health indicators update automatically as HP changes. Temporary HP does not affect the health category. Dead is a tracker label for zero HP, not an automatic ruling that a D&D character has died.
+
+#### Quick Damage and Healing
+
+Use the GM's quick adjustment field to apply damage or healing without calculating the new HP manually.
+
+| Input | Result |
+| --- | --- |
+| `-15` | Apply 15 damage. |
+| `+10` | Restore 10 HP. |
+
+Damage absorbs temporary HP first, then reduces normal HP. Healing restores normal HP without replenishing temporary HP. Current HP is kept between zero and maximum HP.
+
+### Dice Roller and Roll Feed
+
+Roll dice directly inside Phantom Initiative, with results displayed in the extension's roll feed.
+
+**Supported dice:** D4, D6, D8, D10, D12, D20, and D100.
+
+| Example | Result |
+| --- | --- |
+| `1d20` | Roll one D20. |
+| `1d20+5` | Roll one D20 and add five. |
+| `2d6+3` | Roll two D6s and add three. |
+| `4d8-2` | Roll four D8s and subtract two. |
+
+- Quick buttons for every supported die type.
+- Custom dice expressions with up to 50 dice of one type per roll.
+- Public results broadcast to the room, including initiative and group initiative rolls.
+- A roll feed showing the expression, individual dice results, modifier, and total (up to 30 recent entries per open tracker).
+- **Private GM Rolls:** Keep GM dice results in the GM's own feed rather than broadcasting them to players. Initiative totals may still be visible if initiative sharing is enabled.
+
+### Player Access and Permissions
+
+Phantom Initiative provides a dedicated GM settings panel for controlling what each player can see and edit.
+
+| Permission | Description |
+| --- | --- |
+| Edit own initiative | Set initiative, save a modifier, and roll initiative for owned combatants. |
+| Use dice roller | Use the general dice roller. |
+| View initiative values | See numerical initiative values. |
+| View health indicators | See Healthy, Bloodied, and Dead labels. |
+| View current turn | See the current active combatant. |
+| Edit own HP, AC and temporary HP | View owned combatant statistics and update current HP, AC, and temporary HP. |
+
+Global initiative and health visibility switches override the corresponding individual viewing settings. The GM retains full control over the encounter.
+
+#### Automatic Token Ownership
+
+Map-linked combatants use the Owlbear Rodeo token creator ID to identify their owner. Manually added combatants can be assigned to a player using the assignment dropdown. Full integration with Owlbear Rodeo's native ownership and shared-control permissions is not yet implemented.
+
+#### Hidden Encounter Preparation
+
+Enable **Hide non-owned combatants until combat starts** to let players prepare their own initiative without revealing other combatants in the tracker. Starting combat reveals the list according to the other visibility settings. Resetting combat hides non-owned entries again.
+
+This setting changes tracker visibility only; it does not hide tokens on the battlefield.
+
+### Visual Design
+
+Phantom Initiative features a distinctive, combat-focused interface:
+
+- Persona 5-inspired black, red, and white color palette.
+- Bold, italic typography and angular panels.
+- Compact combatant rows and small token portraits.
+- Expandable details to minimize unnecessary scrolling.
+- Clear active-turn and health indicators.
+- Custom crossed-swords toolbar icon.
+- Matching red and dark scrollbar styling for the tracker and roll feed.
+
+## Quick Start for Dungeon Masters
+
+1. Open Phantom Initiative and select the character tokens you want to include in combat.
+2. Right-click and choose **Add to Phantom Initiative**, or use **Selected Map Tokens** in the tracker.
+3. Expand combatants to configure HP, maximum HP, AC, temporary HP, and initiative modifiers. New entries start with 10 HP, 10 maximum HP, 10 AC, and zero initiative, modifier, and temporary HP.
+4. Roll individual or group initiative, or enter values manually.
+5. Open **Settings** to configure player permissions, encounter visibility, private rolls, and battlefield highlights.
+6. Press **Start** and use **Next** and **Prev** to manage combat.
+7. Apply damage and healing as needed. Remove individual combatants through the tracker or right-click menu.
+8. At the end of combat, use **Reset** to retain the roster or **Clear All** to prepare a fresh encounter.
+
+## Quick Start for Players
+
+1. Join the GM's Owlbear Rodeo room and open Phantom Initiative.
+2. Find your owned combatant in the tracker. If it is missing or cannot be edited, ask the GM to check ownership and permissions.
+3. Enter your initiative and save it, or expand your character to set a modifier and roll initiative.
+4. If permitted, expand your character to edit HP, AC, and temporary HP, then press **Save Stats**.
+5. Follow the current turn and round counter and use the dice roller if enabled.
+
+## Current Limitations
+
+Phantom Initiative is an actively developed extension, not a complete D&D rules engine.
+
+- The GM tracker should remain open during combat to process player requests and queued token changes.
+- Encounter state is stored in the authoritative GM's browser. Changing browsers or clearing local storage may lose encounter data.
+- Player-specific views use shared room metadata. UI visibility restrictions are not a guarantee of data confidentiality against other clients inspecting metadata.
+- Token creator IDs do not fully reproduce native Owlbear ownership permissions.
+- Initiative ties use insertion order; zero-HP creatures are not automatically skipped.
+- Dice rolls are client-generated. The roll feed is not a permanent combat history.
+- Recent context menu changes and highlight behavior still require live SDK and multiplayer verification; automated tests simulate SDK behavior.
+
+## Roadmap
+
+Potential future additions include conditions and durations, concentration tracking, death saving throws, initiative advantage and disadvantage, Roll All Initiative, combat history, spell and ability notes, encounter presets, and improved native permission integration. These are not included in v0.5.5.
+
+---
+
+**Phantom Initiative** · *The battlefield is yours to command.*
+
+An independent Owlbear Rodeo extension with a Persona 5-inspired visual identity.
