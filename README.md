@@ -72,3 +72,10 @@ GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. 
 - Processed requests are pruned by the background writer on the next action; acknowledgements are compacted when processing new requests.
 - Menu refresh reads current metadata instead of potentially stale event snapshots.
 - A historical deletion record no longer blocks an existing character from being imported or causes it to be removed without checking the scene.
+
+## v0.5.5 — Bulk context menu hotfix
+- Uses one scene-token membership metadata flag instead of per-ID context menu filters.
+- Registers Add and Remove once; synchronizes membership after queue, tracker and scene updates.
+- All-tracked and mixed selections offer Remove; untracked-only selections offer Add.
+- Removal targets selected tracked IDs only. Map tokens remain intact.
+- Simulated tests cover repeated eight-token add/remove and individual removal.

@@ -7,7 +7,8 @@ OBR.onReady(async()=>{
   if(!gm)return;
   const importKey=KEY+'/imports/'+me, consumedKey=KEY+'/consumed/'+me;
   const menuIds={add:KEY+'/add-token',remove:KEY+'/remove-token'};
-  let menuSerial=Promise.resolve(), signature=null, registered=new Set();
+  let menuSerial=Promise.resolve();
+  const MEMBERSHIP=KEY+'/inInitiative';
   function effectiveTokens(metadata){
     const ids=new Set(metadata[KEY+'/trackedTokens']||[]);
     const consumed=new Set(metadata[consumedKey]||[]);
@@ -32,32 +33,28 @@ OBR.onReady(async()=>{
       await OBR.notification.show((action==='remove'?'Remove':'Add')+' queued for '+selected.length+' token(s).');
     }).catch(console.error);
   }
-  // Rebuild BOTH filters from the same authoritative membership snapshot.
-  // A mixed selection offers Remove for its tracked members; untracked-only
-  // selections offer Add. The click handler rechecks membership before queuing.
+  // One predicate per membership state, independent of selection size.
+  // every applies to all selected items; some applies to at least one item.
   const character={key:'layer',value:'CHARACTER'};
-  function refreshMenus(snapshot){
+  const membership={key:['metadata',MEMBERSHIP],value:true};
+  async function refreshMenus(){
     menuSerial=menuSerial.catch(console.error).then(async()=>{
-      const metadata=await OBR.room.getMetadata();
-      const ids=[...effectiveTokens(metadata)].sort(), next=JSON.stringify(ids);
-      if(next===signature)return;
-      for(const action of ['add','remove']){
-        if(registered.has(action)){await OBR.contextMenu.remove(menuIds[action]);registered.delete(action)}
-      }
-      const addFilter={roles:['GM'],every:[character,...ids.map(id=>({key:'id',operator:'!=',value:id}))]};
-      await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:addFilter}],onClick:context=>requestAction('add',context)});
-      registered.add('add');
-      if(ids.length){
-        await OBR.contextMenu.create({id:menuIds.remove,icons:[{icon:'/sword-v4.svg',label:'Remove from Phantom Initiative',filter:{roles:['GM'],every:[character],some:ids.map(id=>({key:'id',operator:'==',value:id}))}}],onClick:context=>requestAction('remove',context)});
-        registered.add('remove');
-      }
-      signature=next;
-    }).catch(e=>{signature=null;console.warn('Phantom context menus',e)});
+      if(!await OBR.scene.isReady())return;
+      const tracked=effectiveTokens(await OBR.room.getMetadata());
+      const items=await OBR.scene.items.getItems();
+      const changes=items.filter(i=>i.layer==='CHARACTER'&&((i.metadata?.[MEMBERSHIP]===true)!==tracked.has(i.id)));
+      if(changes.length)await OBR.scene.items.updateItems(changes.map(i=>i.id),drafts=>{
+        for(const item of drafts){if(tracked.has(item.id))item.metadata[MEMBERSHIP]=true;else delete item.metadata[MEMBERSHIP]}
+      });
+    }).catch(e=>console.warn('Phantom membership sync',e));
     return menuSerial;
   }
+  await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[character,{...membership,operator:'!='}]}}],onClick:context=>requestAction('add',context)});
+  await OBR.contextMenu.create({id:menuIds.remove,icons:[{icon:'/sword-v4.svg',label:'Remove from Phantom Initiative',filter:{roles:['GM'],every:[character],some:[membership]}}],onClick:context=>requestAction('remove',context)});
   OBR.room.onMetadataChange(()=>refreshMenus());
+  OBR.scene.onReadyChange(ready=>{if(ready)refreshMenus()});
+  OBR.scene.items.onChange(()=>refreshMenus());
   await refreshMenus();
-  // Reconcile even if a metadata event was missed by the background iframe.
   let refreshing=false;
   setInterval(async()=>{if(refreshing)return;refreshing=true;try{await refreshMenus()}finally{refreshing=false}},2500);
 });
