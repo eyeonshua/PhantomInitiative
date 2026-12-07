@@ -37,6 +37,8 @@ Manage the entire encounter from a single initiative list.
 - Allow authorized players to roll and edit initiative for their own characters.
 - Automatically number creatures with identical names, such as Goblin 1, Goblin 2, and Goblin 3, without renaming their map tokens.
 
+<img width="1050" height="778" alt="image" src="https://github.com/user-attachments/assets/e72fe970-8076-4c51-ae72-60114e33a8dc" />
+
 ### Group Initiative
 
 Prepare large encounters without rolling separately for every identical monster.
@@ -44,6 +46,8 @@ Prepare large encounters without rolling separately for every identical monster.
 Expand a combatant that shares its original name with another combatant, enter its initiative modifier, and select **Group Roll**. One D20 roll is applied to every matching creature in the group.
 
 Group members share an initiative value and modifier but retain separate turns, HP, temporary HP, and AC. Matching uses the original, case-sensitive creature name rather than its numbered display name. Individual initiative rolls remain available.
+
+<img width="1061" height="666" alt="image" src="https://github.com/user-attachments/assets/2b8690d4-2e97-40ac-a6aa-34292b91c061" />
 
 ### Owlbear Rodeo Token Integration
 
@@ -59,6 +63,9 @@ Manage your combatants directly from the battlefield.
 
 The Add and Remove context menu options adapt to whether selected character tokens are already in initiative. For mixed selections, Remove targets registered tokens only. Multiple identical creatures are distinguished by their unique token IDs, so removing one does not remove the others.
 
+<img width="1116" height="700" alt="image" src="https://github.com/user-attachments/assets/776dc7f6-0bc3-4e85-aedd-9938473d6065" />
+
+
 ### Turn and Round Management
 
 | Control | Function |
@@ -70,6 +77,8 @@ The Add and Remove context menu options adapt to whether selected character toke
 | **Clear All** | Remove every combatant and reset combat while preserving map tokens, settings, and the roll feed. |
 
 The active combatant is emphasized in the tracker, and players can see the current turn when permitted by the GM. Reset and Clear All require confirmation.
+
+<img width="439" height="445" alt="image" src="https://github.com/user-attachments/assets/15b4cc32-e451-493d-97b6-f811e586e143" />
 
 ### Battlefield Highlight
 
@@ -83,6 +92,10 @@ Easily identify whose turn it is without searching through the map.
 - Resetting or clearing combat removes the active highlight.
 
 Highlights are local visual overlays, not additional permanent map tokens. Their visibility follows the viewer's current-turn access and token visibility.
+
+<img width="699" height="760" alt="image" src="https://github.com/user-attachments/assets/2cafec9f-2ef8-4082-b0e4-8f7291a9cf11" />
+<img width="437" height="269" alt="image" src="https://github.com/user-attachments/assets/50dd4946-2dc4-4918-92a3-1b3eeabb8af2" />
+<img width="1320" height="760" alt="image" src="https://github.com/user-attachments/assets/004e076b-2085-48d3-85df-fa4b471587ae" />
 
 ### Health and Armor Class
 
@@ -106,6 +119,8 @@ The GM can edit all four values. Authorized players can view their own statistic
 | 🔴 **Dead** | At zero HP. |
 
 Health indicators update automatically as HP changes. Temporary HP does not affect the health category. Dead is a tracker label for zero HP, not an automatic ruling that a D&D character has died.
+
+<img width="434" height="335" alt="image" src="https://github.com/user-attachments/assets/171a3dc3-0e38-4b48-bd73-d0957fcb1667" />
 
 #### Quick Damage and Healing
 
