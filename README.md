@@ -65,3 +65,10 @@ GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. 
 - Removed the visible version from the tracker header.
 - Rebuild Add and Remove filters together from tracked token IDs and pending context-menu requests. Imports from the Selected Map Tokens button already publish these IDs through room metadata.
 - Registered tokens offer Remove instead of Add; removal targets exact IDs. Mixed selections prioritize removing tracked members.
+
+# v0.5.4 — Context menu reliability hotfix
+- The GM tracker checks the latest import/removal mailbox on metadata events and every second while open.
+- Right-click requests contain only token IDs; the tracker fetches current character data from the scene.
+- Processed requests are pruned by the background writer on the next action; acknowledgements are compacted when processing new requests.
+- Menu refresh reads current metadata instead of potentially stale event snapshots.
+- A historical deletion record no longer blocks an existing character from being imported or causes it to be removed without checking the scene.

@@ -18,24 +18,58 @@ const storageKey=()=>KEY+':'+room+':'+me;
 function load(){try{state=JSON.parse(localStorage.getItem(storageKey()))||blank()}catch{state=blank()}state.global={...globalDefaults,...state.global};for(const u of state.units){u.baseName??=u.name;u.mod??=0;u.temp??=0}}
 function view(id){const p=perms(id);return {permissions:p,round:state.round,active:p.turn?state.active:null,activeToken:p.turn?state.units.find(u=>u.id===state.active)?.token||null:null,units:sorted().filter(u=>!state.global.hideUntilStart||state.round>0||u.owner===id).map(u=>({id:u.id,name:u.name,owner:u.owner,token:u.token,image:u.image||'',mod:u.owner===id?u.mod??0:null,...(u.owner===id&&p.stats?{hp:u.hp,max:u.max,ac:u.ac,temp:u.temp??0}:{}),init:p.initiative?u.init:null,health:p.health?condition(u):null}))}}
 async function publish(){if(!ready)return;localStorage.setItem(storageKey(),JSON.stringify(state)); if(!demo){const views=Object.fromEntries(party.filter(p=>p.role!=='GM').map(p=>[p.id,view(p.id)]));await OBR.room.setMetadata({[KEY+'/trackedTokens']:state.units.map(u=>u.token).filter(Boolean),[KEY+'/consumed/'+me]:state.importedRequests||[],[KEY]:{views,members:party.map(p=>p.id),activeToken:state.units.find(u=>u.id===state.active)?.token||null,highlight:{color:state.global.highlightColor,opacity:state.global.highlightOpacity}}})}}
-function consumeImports(metadata){
-  if(role!=='GM'||!ready||demo)return;
-  const key=KEY+'/imports/'+me;
-  const requests=metadata[key];
-  if(!Array.isArray(requests)||!requests.some(r=>r?.id&&!(state.importedRequests||[]).includes(r.id)))return;
-  mutate(()=>{
-    state.importedRequests??=[];
-    for(const r of requests){
-      if(!r?.id||state.importedRequests.includes(r.id)||!Array.isArray(r.items))continue;
-      for(const item of r.items){if(!item?.id)continue;if(r.action==='remove'){const u=state.units.find(u=>u.token===item.id);if(u)remove(u.id)}else if(!(metadata[DELETED]||[]).includes(item.id))add(item.name,item.id,item.image||'',item.owner||'');}
-      state.importedRequests.push(r.id);
+// Always read the current mailbox, not an event snapshot. Serialize with UI edits.
+let draining=false;
+async function consumeImports(){
+  if(role!=='GM'||!ready||demo||draining)return;
+  draining=true;
+  try{
+    const key=KEY+'/imports/'+me;
+    const metadata=await OBR.room.getMetadata();
+    const requests=Array.isArray(metadata[key])?metadata[key]:[];
+    if(!requests.some(r=>r?.id&&!(state.importedRequests||[]).includes(r.id))){
+      // A prior publish may have failed after saving locally; retry acknowledgements.
+      const ack=new Set(metadata[KEY+'/consumed/'+me]||[]);
+      if(requests.some(r=>r?.id&&(state.importedRequests||[]).includes(r.id)&&!ack.has(r.id)))await mutate(()=>{});
+      return;
     }
-  });
+    await mutate(async()=>{
+      const latest=await OBR.room.getMetadata();
+      const pending=Array.isArray(latest[key])?latest[key]:[];
+      const consumed=new Set(state.importedRequests||[]);
+      const sceneReady=await OBR.scene.isReady();
+      if(!sceneReady)return;
+      const items=new Map((await OBR.scene.items.getItems()).filter(i=>i.layer==='CHARACTER').map(i=>[i.id,i]));
+      for(const r of pending){
+        if(!r?.id||consumed.has(r.id)||!Array.isArray(r.items))continue;
+        for(const entry of r.items){
+          if(!entry?.id)continue;
+          if(r.action==='remove'){const u=state.units.find(u=>u.token===entry.id);if(u)remove(u.id)}
+          else if(r.action==='add'){const item=items.get(entry.id);if(item)add(item.name,item.id,item.image?.url||'',item.createdUserId||'')}
+        }
+        consumed.add(r.id);
+      }
+      // Keep acknowledgements only for requests still in the mailbox.
+      state.importedRequests=pending.filter(r=>consumed.has(r?.id)).map(r=>r.id);
+    });
+  }catch(e){fail(e)}finally{draining=false}
 }
-function mutate(fn){if(role!=='GM'||!ready)return;queue=queue.then(async()=>{await fn();render();await publish()}).catch(fail)}
+function mutate(fn){if(role!=='GM'||!ready)return;return queue=queue.then(async()=>{await fn();render();await publish()}).catch(fail)}
 function fail(e){notice=String(e?.message||e);render()}
 function add(name,token=null,image='',owner=''){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner||existing.owner;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,init:0,mod:0,hp:10,max:10,ac:10,temp:0,owner,order:Date.now()+state.units.length})}
-function reconcile(metadata){const deleted=new Set(metadata[DELETED]||[]);if(role==='GM'&&state.units.some(u=>u.token&&deleted.has(u.token)))mutate(()=>{for(const u of [...state.units])if(deleted.has(u.token))remove(u.id)})}
+let reconciling=false;
+async function reconcile(metadata){
+  if(reconciling||!ready||demo)return;
+  const deleted=new Set(metadata[DELETED]||[]);
+  if(role!=='GM'||!state.units.some(u=>u.token&&deleted.has(u.token)))return;
+  reconciling=true;
+  try{
+    if(!await OBR.scene.isReady())return;
+    const existing=new Set((await OBR.scene.items.getItems()).map(i=>i.id));
+    const gone=state.units.filter(u=>deleted.has(u.token)&&!existing.has(u.token)).map(u=>u.id);
+    if(gone.length)await mutate(()=>{for(const id of gone)remove(id)});
+  }catch(e){fail(e)}finally{reconciling=false}
+}
 function syncItems(items){if(role!=='GM'||!ready)return;const byId=new Map(items.map(i=>[i.id,i]));if(state.units.some(u=>u.token&&byId.has(u.token)&&(u.owner!== (byId.get(u.token).createdUserId||'')||u.image!==(byId.get(u.token).image?.url||''))))mutate(()=>{for(const u of state.units){const item=byId.get(u.token);if(item){u.owner=item.createdUserId||'';u.image=item.image?.url||''}}})}
 function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 function groupMembers(u){return state.units.filter(x=>x.baseName===u.baseName)}
@@ -84,5 +118,5 @@ app.textContent='Connecting to Owlbear Rodeo…';OBR.onReady(async()=>{try{
     mutate(()=>{const u=state.units.find(x=>x.id===data.id);if(!u||u.owner!==sender.id)return;const p=perms(sender.id);if(data.stats){if(!p.stats)return;const {hp,ac,temp}=data.stats;if([hp,ac,temp].every(x=>Number.isSafeInteger(x)&&x>=0)){u.hp=clamp(hp,0,u.max);u.ac=ac;u.temp=temp}return}if(p.edit){if(Number.isSafeInteger(data.init))u.init=data.init;else {u.mod=data.mod;if(data.mode==='roll')initiativeRoll(u,data.mod,false)}}});
   });
   OBR.broadcast.onMessage(DICE,event=>{const r=event.data;if(r&&typeof r.name==='string'&&Array.isArray(r.values)&&r.values.length<=50&&Number.isFinite(r.total))log(r)});
-  ready=true;notice='';render();if(role==='GM'){const m=await OBR.room.getMetadata();consumeImports(m);reconcile(m);OBR.scene.items.onChange(syncItems);if(await OBR.scene.isReady())syncItems(await OBR.scene.items.getItems());await queue;await publish();}
+  ready=true;notice='';render();if(role==='GM'){const m=await OBR.room.getMetadata();await consumeImports();setInterval(()=>consumeImports(),1000);reconcile(m);OBR.scene.items.onChange(syncItems);if(await OBR.scene.isReady())syncItems(await OBR.scene.items.getItems());await queue;await publish();}
 }catch(e){app.textContent='';notice='Connection failed: '+String(e?.message||e);const el=document.createElement('p');el.className='notice';el.textContent=notice;app.append(el)}})}

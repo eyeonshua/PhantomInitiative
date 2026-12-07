@@ -15,7 +15,6 @@ OBR.onReady(async()=>{
       if(!request?.id||consumed.has(request.id))continue;
       for(const item of request.items||[]){if(request.action==='remove')ids.delete(item.id);else ids.add(item.id)}
     }
-    for(const id of metadata[KEY+'/deleted']||[])ids.delete(id);
     return ids;
   }
   function requestAction(action,context){
@@ -25,9 +24,11 @@ OBR.onReady(async()=>{
       const metadata=await OBR.room.getMetadata(), tracked=effectiveTokens(metadata);
       const selected=items.filter(i=>action==='remove'?tracked.has(i.id):!tracked.has(i.id));
       if(!selected.length)return;
-      const previous=Array.isArray(metadata[importKey])?metadata[importKey]:[];
-      const request={id:crypto.randomUUID(),action,items:selected.map(i=>({id:i.id,name:i.name,image:i.image?.url||'',owner:i.createdUserId||''}))};
+      const acknowledged=new Set(metadata[consumedKey]||[]);
+      const previous=(Array.isArray(metadata[importKey])?metadata[importKey]:[]).filter(r=>r?.id&&!acknowledged.has(r.id));
+      const request={id:crypto.randomUUID(),action,items:selected.map(i=>({id:i.id}))};
       await OBR.room.setMetadata({[importKey]:[...previous,request]});
+      await refreshMenus();
       await OBR.notification.show((action==='remove'?'Remove':'Add')+' queued for '+selected.length+' token(s).');
     }).catch(console.error);
   }
@@ -37,7 +38,7 @@ OBR.onReady(async()=>{
   const character={key:'layer',value:'CHARACTER'};
   function refreshMenus(snapshot){
     menuSerial=menuSerial.catch(console.error).then(async()=>{
-      const metadata=snapshot||await OBR.room.getMetadata();
+      const metadata=await OBR.room.getMetadata();
       const ids=[...effectiveTokens(metadata)].sort(), next=JSON.stringify(ids);
       if(next===signature)return;
       for(const action of ['add','remove']){
@@ -54,7 +55,7 @@ OBR.onReady(async()=>{
     }).catch(e=>{signature=null;console.warn('Phantom context menus',e)});
     return menuSerial;
   }
-  OBR.room.onMetadataChange(metadata=>refreshMenus(metadata));
+  OBR.room.onMetadataChange(()=>refreshMenus());
   await refreshMenus();
   // Reconcile even if a metadata event was missed by the background iframe.
   let refreshing=false;
