@@ -9,3 +9,12 @@ body{font-size:12px}main{padding:8px}header{padding:10px 9px;margin-bottom:6px}h
 input[type=color]{width:36px;height:25px;padding:2px}input[type=range]{width:95px;accent-color:#e51b35}.fields input[name=temp]{width:48px}
 
 .combatant-heading{margin:4px 0}.danger-outline{border-color:#a72a3c;color:#ff8797;background:#231417}.group-roll{border-color:#e51b35;color:#ffb0bc}
+
+/* Phantom scrollbar: root document and nested roll feed. */
+html{color-scheme:dark;scrollbar-color:#e51b35 #171717;scrollbar-width:thin}
+.log{scrollbar-color:#e51b35 #171717;scrollbar-width:thin}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-track{background:#171717;border-left:1px solid #333}
+*::-webkit-scrollbar-thumb{background:#e51b35;border:2px solid #171717;border-radius:2px}
+*::-webkit-scrollbar-thumb:hover{background:#ff5269}
+*::-webkit-scrollbar-corner{background:#171717}

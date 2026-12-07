@@ -8,12 +8,13 @@ test('tracker has inline compact styling without a separate stylesheet dependenc
  assert.ok(css); assert.match(css,/\.portrait\{width:32px;height:32px/);
  assert.match(css,/background:#e51b35/); assert.match(css,/\.unitline\{display:flex/);
  assert.doesNotMatch(js,/import\s+['"]\.\/style\.css/);
- assert.match(js,/V0\.5\.1/); assert.match(js,/data-action="clear"/);
+ assert.match(js,/V0\.5\.2/); assert.match(js,/data-action="clear"/);
 });
 test('release versions and popover URL match',()=>{
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const manifest=read('public/manifest.json'), pkg=read('package.json'), lock=read('package-lock.json');
- assert.equal(manifest.version,'0.5.1'); assert.equal(pkg.version,manifest.version);
+ assert.equal(manifest.version,'0.5.2'); assert.equal(pkg.version,manifest.version);
  assert.equal(lock.version,pkg.version); assert.equal(lock.packages[''].version,pkg.version);
- assert.equal(manifest.action.popover,'/?v=051');
+ assert.equal(manifest.action.popover,'/?v=052');
 });
+test('scrollbar is styled inline and background URL is versioned',()=>{const html=fs.readFileSync('index.html','utf8');assert.match(html,/scrollbar-color:#e51b35 #171717/);assert.match(html,/::-webkit-scrollbar-thumb/);assert.equal(JSON.parse(fs.readFileSync('public/manifest.json')).background_url,'/background.html?v=052')});

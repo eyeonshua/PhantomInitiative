@@ -31,15 +31,24 @@ OBR.onReady(async()=>{
       await OBR.notification.show((action==='remove'?'Remove':'Add')+' queued for '+selected.length+' token(s).');
     }).catch(console.error);
   }
-  function refreshMenus(metadata){
+  // Keep Add registered independently. Remove is filtered by the actual map IDs,
+  // never by names (identical creatures may have different IDs).
+  const character={key:'layer',value:'CHARACTER'};
+  async function registerAdd(){
+    if(registered.has('add'))return;
+    await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[character]}}],onClick:context=>requestAction('add',context)});
+    registered.add('add');
+  }
+  function refreshMenus(){
     menuSerial=menuSerial.catch(console.error).then(async()=>{
+      const metadata=await OBR.room.getMetadata();
       const ids=[...effectiveTokens(metadata)].sort(), next=JSON.stringify(ids);
+      await registerAdd();
       if(next===signature)return;
-      for(const action of [...registered]){await OBR.contextMenu.remove(menuIds[action]);registered.delete(action)}
-      const character={key:'layer',value:'CHARACTER'};
-      await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[character,...ids.map(id=>({key:'id',value:id,operator:'!='}))]}}],onClick:context=>requestAction('add',context)});
-      registered.add('add');
+      if(registered.has('remove')){await OBR.contextMenu.remove(menuIds.remove);registered.delete('remove')}
       if(ids.length){
+        // For a single selected token, one ID equality must match. For a mixed
+        // selection, requestAction independently checks each selected ID.
         await OBR.contextMenu.create({id:menuIds.remove,icons:[{icon:'/sword-v4.svg',label:'Remove from Phantom Initiative',filter:{roles:['GM'],every:[character],some:ids.map(id=>({key:'id',value:id}))}}],onClick:context=>requestAction('remove',context)});
         registered.add('remove');
       }
@@ -47,8 +56,11 @@ OBR.onReady(async()=>{
     }).catch(e=>{signature=null;console.warn('Phantom context menus',e)});
     return menuSerial;
   }
-  OBR.room.onMetadataChange(refreshMenus);
-  await refreshMenus(await OBR.room.getMetadata());
+  OBR.room.onMetadataChange(()=>refreshMenus());
+  await refreshMenus();
+  // Reconcile even if a metadata event was missed by the background iframe.
+  let refreshing=false;
+  setInterval(async()=>{if(refreshing)return;refreshing=true;try{await refreshMenus()}finally{refreshing=false}},2500);
 });
 
 // Local overlays are rendered independently for each viewer; they are not map tokens.
