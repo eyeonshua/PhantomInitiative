@@ -52,6 +52,7 @@ GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. 
 - Adds revalidation headers for the main HTML and background HTML; keeps existing CORS and manifest settings.
 - Synchronizes the version fields in the package, lockfile and manifest.
 - Preserves the user's custom icons, existing encounter functionality and storage keys. No changes to background combat logic.
+- Run `npm ci`, `npm run build`, and `node --test test/*.test.cjs` locally. Check `dist/index.html` includes the embedded styles, then commit and verify the production manifest before reinstalling.
 - The exact cause of the hosted stylesheet failure has not been confirmed. This is a defensive fix; a fresh production deployment and live Owlbear testing are still required.
 
 ## v0.5.2 — Context menu and scrollbar
@@ -59,4 +60,8 @@ GM: right-click selected CHARACTER tokens and choose Add to Phantom Initiative. 
 - Remove requests affect only selected registered IDs and are processed by the GM tracker; map tokens are preserved.
 - Inline red/dark scrollbar styling for the tracker and roll feed. Host-owned scrollbars cannot be styled by the iframe.
 - Background and popover URLs versioned to reduce stale deployment issues.
-- Live SDK filter behavior still requires verification.
+
+## v0.5.3 — Context menu hotfix
+- Removed the visible version from the tracker header.
+- Rebuild Add and Remove filters together from tracked token IDs and pending context-menu requests. Imports from the Selected Map Tokens button already publish these IDs through room metadata.
+- Registered tokens offer Remove instead of Add; removal targets exact IDs. Mixed selections prioritize removing tracked members.

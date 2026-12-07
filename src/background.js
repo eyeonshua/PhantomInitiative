@@ -31,32 +31,30 @@ OBR.onReady(async()=>{
       await OBR.notification.show((action==='remove'?'Remove':'Add')+' queued for '+selected.length+' token(s).');
     }).catch(console.error);
   }
-  // Keep Add registered independently. Remove is filtered by the actual map IDs,
-  // never by names (identical creatures may have different IDs).
+  // Rebuild BOTH filters from the same authoritative membership snapshot.
+  // A mixed selection offers Remove for its tracked members; untracked-only
+  // selections offer Add. The click handler rechecks membership before queuing.
   const character={key:'layer',value:'CHARACTER'};
-  async function registerAdd(){
-    if(registered.has('add'))return;
-    await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:{roles:['GM'],every:[character]}}],onClick:context=>requestAction('add',context)});
-    registered.add('add');
-  }
-  function refreshMenus(){
+  function refreshMenus(snapshot){
     menuSerial=menuSerial.catch(console.error).then(async()=>{
-      const metadata=await OBR.room.getMetadata();
+      const metadata=snapshot||await OBR.room.getMetadata();
       const ids=[...effectiveTokens(metadata)].sort(), next=JSON.stringify(ids);
-      await registerAdd();
       if(next===signature)return;
-      if(registered.has('remove')){await OBR.contextMenu.remove(menuIds.remove);registered.delete('remove')}
+      for(const action of ['add','remove']){
+        if(registered.has(action)){await OBR.contextMenu.remove(menuIds[action]);registered.delete(action)}
+      }
+      const addFilter={roles:['GM'],every:[character,...ids.map(id=>({key:'id',operator:'!=',value:id}))]};
+      await OBR.contextMenu.create({id:menuIds.add,icons:[{icon:'/sword-v4.svg',label:'Add to Phantom Initiative',filter:addFilter}],onClick:context=>requestAction('add',context)});
+      registered.add('add');
       if(ids.length){
-        // For a single selected token, one ID equality must match. For a mixed
-        // selection, requestAction independently checks each selected ID.
-        await OBR.contextMenu.create({id:menuIds.remove,icons:[{icon:'/sword-v4.svg',label:'Remove from Phantom Initiative',filter:{roles:['GM'],every:[character],some:ids.map(id=>({key:'id',value:id}))}}],onClick:context=>requestAction('remove',context)});
+        await OBR.contextMenu.create({id:menuIds.remove,icons:[{icon:'/sword-v4.svg',label:'Remove from Phantom Initiative',filter:{roles:['GM'],every:[character],some:ids.map(id=>({key:'id',operator:'==',value:id}))}}],onClick:context=>requestAction('remove',context)});
         registered.add('remove');
       }
       signature=next;
     }).catch(e=>{signature=null;console.warn('Phantom context menus',e)});
     return menuSerial;
   }
-  OBR.room.onMetadataChange(()=>refreshMenus());
+  OBR.room.onMetadataChange(metadata=>refreshMenus(metadata));
   await refreshMenus();
   // Reconcile even if a metadata event was missed by the background iframe.
   let refreshing=false;
