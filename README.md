@@ -2,11 +2,11 @@
 
 **Take control of the battlefield.**
 
-Phantom Initiative is a combat tracker extension for [Owlbear Rodeo](https://www.owlbear.rodeo/), designed for Dungeons & Dragons 5e. It brings initiative, turn management, health tracking, dice rolling, and battlefield tools together in a compact interface inspired by the bold black, red, and white menus of Persona 5.
+Phantom Initiative is a combat tracker extension for [Owlbear Rodeo](https://www.owlbear.rodeo/), designed for Dungeons & Dragons 5e. It brings initiative, turn management, health tracking, dice rolling, and battlefield tools together in a compact interface inspired by Owlbear Rodeo’s Outliner.
 
 Built for Dungeon Masters and players alike, Phantom Initiative helps keep combat organized without constantly switching between tools or interrupting the flow of a session.
 
-**Current version:** 0.5.5 · **Status:** Active development
+**Current version:** 0.6.0 · **Status:** Active development
 
 ## Installation
 
@@ -37,8 +37,6 @@ Manage the entire encounter from a single initiative list.
 - Allow authorized players to roll and edit initiative for their own characters.
 - Automatically number creatures with identical names, such as Goblin 1, Goblin 2, and Goblin 3, without renaming their map tokens.
 
-<img width="1050" height="778" alt="image" src="https://github.com/user-attachments/assets/e72fe970-8076-4c51-ae72-60114e33a8dc" />
-
 ### Group Initiative
 
 Prepare large encounters without rolling separately for every identical monster.
@@ -46,8 +44,6 @@ Prepare large encounters without rolling separately for every identical monster.
 Expand a combatant that shares its original name with another combatant, enter its initiative modifier, and select **Group Roll**. One D20 roll is applied to every matching creature in the group.
 
 Group members share an initiative value and modifier but retain separate turns, HP, temporary HP, and AC. Matching uses the original, case-sensitive creature name rather than its numbered display name. Individual initiative rolls remain available.
-
-<img width="1061" height="666" alt="image" src="https://github.com/user-attachments/assets/2b8690d4-2e97-40ac-a6aa-34292b91c061" />
 
 ### Owlbear Rodeo Token Integration
 
@@ -63,22 +59,17 @@ Manage your combatants directly from the battlefield.
 
 The Add and Remove context menu options adapt to whether selected character tokens are already in initiative. For mixed selections, Remove targets registered tokens only. Multiple identical creatures are distinguished by their unique token IDs, so removing one does not remove the others.
 
-<img width="1116" height="700" alt="image" src="https://github.com/user-attachments/assets/776dc7f6-0bc3-4e85-aedd-9938473d6065" />
-
-
 ### Turn and Round Management
 
 | Control | Function |
 | --- | --- |
-| **Start** | Begin combat at round one with the highest-initiative combatant. |
-| **Prev** | Return to the previous turn, including the previous round when applicable. |
+| **Start combat** | Begin combat at round one with the highest-initiative combatant. |
+| **Previous turn** (left arrow) | Return to the previous turn, including the previous round when applicable. |
 | **Next** | Advance to the next combatant and automatically increase the round counter when the order loops. |
-| **Reset** | End combat and reset the round counter while keeping combatants and their statistics. |
+| **Reset** (curved arrow) | End combat and reset the round counter while keeping combatants and their statistics. |
 | **Clear All** | Remove every combatant and reset combat while preserving map tokens, settings, and the roll feed. |
 
 The active combatant is emphasized in the tracker, and players can see the current turn when permitted by the GM. Reset and Clear All require confirmation.
-
-<img width="439" height="445" alt="image" src="https://github.com/user-attachments/assets/15b4cc32-e451-493d-97b6-f811e586e143" />
 
 ### Battlefield Highlight
 
@@ -92,10 +83,6 @@ Easily identify whose turn it is without searching through the map.
 - Resetting or clearing combat removes the active highlight.
 
 Highlights are local visual overlays, not additional permanent map tokens. Their visibility follows the viewer's current-turn access and token visibility.
-
-<img width="699" height="760" alt="image" src="https://github.com/user-attachments/assets/2cafec9f-2ef8-4082-b0e4-8f7291a9cf11" />
-<img width="437" height="269" alt="image" src="https://github.com/user-attachments/assets/50dd4946-2dc4-4918-92a3-1b3eeabb8af2" />
-<img width="1320" height="760" alt="image" src="https://github.com/user-attachments/assets/004e076b-2085-48d3-85df-fa4b471587ae" />
 
 ### Health and Armor Class
 
@@ -119,8 +106,6 @@ The GM can edit all four values. Authorized players can view their own statistic
 | 🔴 **Dead** | At zero HP. |
 
 Health indicators update automatically as HP changes. Temporary HP does not affect the health category. Dead is a tracker label for zero HP, not an automatic ruling that a D&D character has died.
-
-<img width="434" height="335" alt="image" src="https://github.com/user-attachments/assets/171a3dc3-0e38-4b48-bd73-d0957fcb1667" />
 
 #### Quick Damage and Healing
 
@@ -181,13 +166,13 @@ This setting changes tracker visibility only; it does not hide tokens on the bat
 
 Phantom Initiative features a distinctive, combat-focused interface:
 
-- Persona 5-inspired black, red, and white color palette.
-- Bold, italic typography and angular panels.
+- Dark slate panels and lavender controls inspired by Owlbear Rodeo.
+- Switch between Combat and Dice & feed. Use the magnifying glass to filter combatants by name and the gear to open GM settings.
 - Compact combatant rows and small token portraits.
 - Expandable details to minimize unnecessary scrolling.
 - Clear active-turn and health indicators.
 - Custom crossed-swords toolbar icon.
-- Matching red and dark scrollbar styling for the tracker and roll feed.
+- Matching slate scrollbar styling for the tracker and roll feed.
 
 ## Quick Start for Dungeon Masters
 
@@ -196,9 +181,9 @@ Phantom Initiative features a distinctive, combat-focused interface:
 3. Expand combatants to configure HP, maximum HP, AC, temporary HP, and initiative modifiers. New entries start with 10 HP, 10 maximum HP, 10 AC, and zero initiative, modifier, and temporary HP.
 4. Roll individual or group initiative, or enter values manually.
 5. Open **Settings** to configure player permissions, encounter visibility, private rolls, and battlefield highlights.
-6. Press **Start** and use **Next** and **Prev** to manage combat.
+6. Press **Start combat** and use **Next** and **Previous turn** (left arrow) to manage combat.
 7. Apply damage and healing as needed. Remove individual combatants through the tracker or right-click menu.
-8. At the end of combat, use **Reset** to retain the roster or **Clear All** to prepare a fresh encounter.
+8. At the end of combat, use **Reset** (curved arrow) to retain the roster or **Clear All** to prepare a fresh encounter.
 
 ## Quick Start for Players
 
@@ -207,6 +192,28 @@ Phantom Initiative features a distinctive, combat-focused interface:
 3. Enter your initiative and save it, or expand your character to set a modifier and roll initiative.
 4. If permitted, expand your character to edit HP, AC, and temporary HP, then press **Save Stats**.
 5. Follow the current turn and round counter and use the dice roller if enabled.
+
+## Development and Local Testing
+
+Phantom Initiative is built using JavaScript, CSS, Vite, and the Owlbear Rodeo SDK.
+
+Requires Node.js 20 or later. From the project root:
+
+```bash
+npm install
+npm run dev
+```
+
+Open the localhost URL printed by Vite to try the standalone GM demo. Map integration requires an Owlbear Rodeo room.
+
+To generate a production build and run the automated tests:
+
+```bash
+npm run build
+node --test test/*.test.cjs
+```
+
+Deploy the `dist` directory to an HTTPS static host at the domain root, using the included Vercel configuration if hosting on Vercel. Install the hosted `manifest.json` URL in Owlbear Rodeo. After an update, verify the hosted manifest version and reinstall the extension if cached assets or background scripts remain outdated.
 
 ## Current Limitations
 
@@ -222,10 +229,10 @@ Phantom Initiative is an actively developed extension, not a complete D&D rules 
 
 ## Roadmap
 
-Potential future additions include conditions and durations, concentration tracking, death saving throws, initiative advantage and disadvantage, Roll All Initiative, combat history, spell and ability notes, encounter presets, and improved native permission integration. These are not included in v0.5.5.
+Potential future additions include conditions and durations, concentration tracking, death saving throws, initiative advantage and disadvantage, Roll All Initiative, combat history, spell and ability notes, encounter presets, and improved native permission integration. These are not included in v0.6.0.
 
 ---
 
 **Phantom Initiative** · *The battlefield is yours to command.*
 
-An independent Owlbear Rodeo extension with a Persona 5-inspired visual identity.
+An independent Owlbear Rodeo extension with a compact dark interface.
