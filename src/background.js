@@ -1,4 +1,4 @@
-import OBR, { buildShape, buildPath } from '@owlbear-rodeo/sdk';
+import OBR, { buildShape, buildImage } from '@owlbear-rodeo/sdk';
 const KEY='com.phantominitiative.tracker';
 let queue=Promise.resolve();
 OBR.onReady(async()=>{
@@ -60,78 +60,27 @@ OBR.onReady(async()=>{
 });
 
 // Local overlays are rendered independently for each viewer; they are not map tokens.
-// Centered Owlbear path commands from public/skull-dead.svg (512 by 512).
-// Using a native path avoids fetching or decoding external image textures.
-const skullPath=[
-  [0,169.344,-233.78],
-  [4,160.317,-233.695,150.644,-227.954,145,-214.375],
-  [4,133.857,-187.572,113.07,-155.219,86.437,-120.905],
-  [4,97.027,-112.19,106.291,-101.98,113.937,-90.595],
-  [4,149.037,-117.165,182.819,-137.405,212.062,-147.345],
-  [4,256.662,-162.505,224.082,-217.065,176.719,-182.688],
-  [4,203.629,-210.53,187.826,-233.958,169.343,-233.781],
-  [5],
-  [0,-171.876,-233.75],
-  [4,-190.376,-233.372,-209.48,-209.788,-188.219,-183.875],
-  [4,-224.477,-217.365,-256.802,-170.52,-218.905,-153.187],
-  [4,-190.82,-140.343,-156.365,-117.527,-119.843,-88.844],
-  [4,-111.718,-101.344,-101.636,-112.454,-90.063,-121.781],
-  [4,-116.845,-157.524,-138.503,-191.616,-151.843,-220.251],
-  [4,-156.358,-229.941,-164.063,-233.911,-171.873,-233.751],
-  [5],
-  [0,-2.376,-134.062],
-  [4,-69.48,-134.062,-123.686,-79.852,-123.686,-12.75],
-  [4,-123.686,31.926,-99.646,70.863,-63.781,91.906],
-  [1,-63.781,148.312],
-  [1,-45.063,148.312],
-  [1,-45.063,100.844],
-  [4,-39.816,102.81,-34.439,104.407,-28.97,105.624],
-  [1,-28.97,148.312],
-  [1,-10.28,148.312],
-  [1,-10.28,108.282],
-  [4,-5.036,108.616,0.225,108.616,5.469,108.282],
-  [1,5.469,148.312],
-  [1,24.155,148.312],
-  [1,24.155,105.625],
-  [4,29.624,104.408,35.002,102.81,40.249,100.845],
-  [1,40.249,148.312],
-  [1,58.937,148.312],
-  [1,58.937,91.97],
-  [4,94.857,70.94,118.937,31.967,118.937,-12.75],
-  [4,118.937,-79.855,64.729,-134.063,-2.376,-134.063],
-  [5],
-  [0,-69.25,-45.844],
-  [4,-49.37,-45.844,-33.25,-29.724,-33.25,-9.844],
-  [4,-33.25,10.036,-49.37,26.156,-69.25,26.156],
-  [4,-89.13,26.156,-105.25,10.036,-105.25,-9.844],
-  [4,-105.25,-29.724,-89.13,-45.844,-69.25,-45.844],
-  [5],
-  [0,64.313,-45.844],
-  [4,84.191,-45.844,100.313,-29.724,100.313,-9.844],
-  [4,100.313,10.036,84.191,26.156,64.313,26.156],
-  [4,44.433,26.156,28.313,10.036,28.313,-9.844],
-  [4,28.313,-29.724,44.433,-45.844,64.313,-45.844],
-  [5],
-  [0,-2.407,6.5],
-  [1,27.531,54.688],
-  [1,-32.343,54.688],
-  [1,-2.405,6.5],
-  [5],
-  [0,-109.687,77.063],
-  [4,-149.95,109.535,-188.233,135.473,-218.907,149.5],
-  [4,-256.803,166.834,-224.477,213.646,-188.219,180.156],
-  [4,-218.456,217.01,-167.052,249.206,-151.843,216.562],
-  [4,-136.771,184.21,-111.116,144.862,-79.405,104.062],
-  [4,-90.747,96.569,-100.946,87.475,-109.685,77.062],
-  [5],
-  [0,103.469,78.781],
-  [4,95.299,88.209,85.915,96.512,75.561,103.471],
-  [4,107.407,142.861,132.381,180.333,144.999,210.688],
-  [4,162.202,252.071,216.773,220.41,176.719,178.97],
-  [4,224.082,213.346,256.659,158.785,212.061,143.625],
-  [4,179.915,132.699,142.303,109.325,103.468,78.781],
-  [5]
-];
+const skullUrl=new URL('/skull-dead.png?v=072',location.href).href;
+let skullReady, warned=false;
+async function checkSkull(gm){
+ if(!skullReady){
+   const img=new Image();
+   img.crossOrigin='anonymous';
+   img.src=skullUrl;
+   skullReady=img.decode().then(()=>{
+     if(img.naturalWidth!==512||img.naturalHeight!==512)throw Error('Expected 512 × 512');
+     warned=false;
+     return true;
+   }).catch(error=>{
+     console.warn('Phantom skull failed to load',skullUrl,error);
+     if(gm&&!warned)OBR.notification.show('Phantom Initiative could not load skull-dead.png. Check the deployed public folder.','WARNING');
+     warned=true;
+     setTimeout(()=>{skullReady=null},10000);
+     return false;
+   });
+ }
+ return skullReady;
+}
 const SKULL=KEY+'/skull';
 function dimensions(token,dpi){
     const ratio=dpi/(token.grid?.dpi||dpi);
@@ -162,17 +111,18 @@ async function syncSkulls(items,dead,gm){
   const remove=[];
   for(const item of existing){
     const token=pending.get(item.attachedTo);
-    if(token&&item.type==='PATH'&&item.metadata[SKULL]===signature(token))pending.delete(token.id);
+    if(token&&item.type==='IMAGE'&&item.image?.url===skullUrl&&item.metadata[SKULL]===signature(token))pending.delete(token.id);
     else remove.push(item.id);
   }
   if(remove.length)await OBR.scene.local.deleteItems(remove);
+  if(!pending.size||!await checkSkull(gm))return;
   const add=[];
   for(const token of pending.values()){
     const {center,w,h}=dimensions(token,dpi);
+    // Match the scene DPI so the scale is expressed in scene pixels per image pixel.
     const scale=Math.min(w,h)*0.68/512;
-    const skull=buildPath().commands(skullPath).fillRule('evenodd')
-      .fillColor('#ffffff').fillOpacity(1)
-      .strokeColor('#15151d').strokeOpacity(1).strokeWidth(7)
+    const skull=buildImage({url:skullUrl,mime:'image/png',width:512,height:512},
+      {dpi,offset:{x:256,y:256}})
       .name('Phantom · 0 HP').layer('ATTACHMENT').position(center).scale({x:scale,y:scale})
       .attachedTo(token.id).disableAttachmentBehavior(['COPY','ROTATION','SCALE','LOCKED'])
       .locked(true).disableHit(true).metadata({[SKULL]:signature(token)}).build();

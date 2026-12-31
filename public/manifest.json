@@ -1,6 +1,6 @@
 {
   "name": "Phantom Initiative",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "manifest_version": 1,
   "author": "eyeonshua",
   "description": "A stylish D&D combat tracker.",
@@ -8,9 +8,9 @@
   "action": {
     "title": "Phantom Initiative",
     "icon": "/sword-v4.svg",
-    "popover": "/?v=071",
+    "popover": "/?v=072",
     "height": 620,
     "width": 440
   },
-  "background_url": "/background.html?v=071"
+  "background_url": "/background.html?v=072"
 }
