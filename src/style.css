@@ -127,3 +127,10 @@ nav[aria-label="Settings"] button{padding-inline:3px}
 .coin b:before{content:'';position:absolute;inset:0;clip-path:polygon(50% 0,100% 16%,98% 63%,85% 80%,50% 100%,15% 80%,2% 63%,0 16%);background:var(--shield);opacity:.76;z-index:-1}
 .coin b{isolation:isolate}
 @media(max-width:360px){.prefs section{padding:10px;margin:8px}.matrix small{font-size:11px}.spread button{font-size:10px}}
+
+.heading .rollall{gap:4px;padding-inline:8px}
+.rollall svg{width:16px;height:16px}
+.confirmRoll{padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px}
+.confirmRoll .row{justify-content:flex-end;margin-top:6px}
+.unit.mapSelected .portrait{outline:2px solid #ffd580;outline-offset:2px;box-shadow:0 0 11px #ffc56866}
+@media(max-width:370px){.heading{padding-left:8px;gap:2px}.heading h2{font-size:13px}.heading button{font-size:11px;padding-inline:6px}.heading .rollall svg{display:none}}

@@ -2,7 +2,7 @@ import OBR from '@owlbear-rodeo/sdk';
 const KEY='com.phantominitiative.tracker', REQUEST=KEY+'/request', DICE=KEY+'/dice', ROOM_KEY=KEY+'/room-key';
 const DELETED=KEY+'/deleted';
 const defaults={edit:true,dice:true,initiative:true,health:true,turn:true,stats:true};
-const globalDefaults={gmHP:true,gmAC:true,shareHP:false,shareAC:false,
+const globalDefaults={excludePlayers:false,skipDead:true,keepPlayers:true,gmHP:true,gmAC:true,shareHP:false,shareAC:false,
  playerBar:'#24884b',npcBar:'#c73841',shieldColor:'#292b38',showSkulls:true,initiative:true,health:true,hideUntilStart:false,hideRolls:false,highlightColor:"#ff1738",highlightOpacity:0.25};
 const blank=()=>({units:[],round:0,active:null,permissions:{},global:{...globalDefaults}});
 let deletedTokens=new Set();
@@ -70,9 +70,12 @@ async function consumeImports(){
     });
   }catch(e){fail(e)}finally{draining=false}
 }
-function mutate(fn){if(role!=='GM'||!ready)return;return queue=queue.then(async()=>{await fn();render();await publish()}).catch(fail)}
+function mutate(fn){if(role!=='GM'||!ready)return;return queue=queue.then(async()=>{await fn();
+ if(state.round&&!state.units.some(eligible))state.active=null;
+ else if(state.round&&!state.active)state.active=sorted().find(eligible)?.id??null;
+ render();await publish()}).catch(fail)}
 function fail(e){notice=String(e?.message||e);render()}
-function add(name,token=null,image='',owner='',mapHidden=false){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner;existing.mapHidden=mapHidden;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,mapHidden,init:0,mod:0,hp:10,max:10,ac:10,temp:0,linked:state.units.find(x=>x.baseName===baseName)?.linked??true,owner,order:Date.now()+state.units.length})}
+function add(name,token=null,image='',owner='',mapHidden=false){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner;existing.mapHidden=mapHidden;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,mapHidden,init:0,hasInitiative:false,mod:0,hp:10,max:10,ac:10,temp:0,linked:state.units.find(x=>x.baseName===baseName)?.linked??true,owner,order:Date.now()+state.units.length})}
 let reconciling=false;
 async function reconcile(metadata){
   if(reconciling||!ready||demo)return;
@@ -100,7 +103,7 @@ function syncItems(items){
   }
  });
 }
-function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
+function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;u.hasInitiative=true;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 function groupMembers(u){return state.units.filter(x=>x.baseName===u.baseName)}
 // Group by the original token name, never by a stripped numeric suffix.
 function editTargets(u,player=null){
@@ -118,6 +121,7 @@ function editField(u,field,value){
  const n=Number(value);
  if(String(value).trim()===''||!Number.isSafeInteger(n))throw Error('Enter a whole number.');
  for(const x of field==='temp'?[u]:editTargets(u)){
+  if(field==='init')x.hasInitiative=true;
   if(field==='max'){
    const full=x.hp===x.max&&x.hp>0;
    x.max=Math.max(1,n);
@@ -135,7 +139,7 @@ function playerEdit(id,data){
   if(!p.stats)return;
   updateStats(u,data.stats,targets);
  }else if(p.edit){
-  if(Number.isSafeInteger(data.init)){for(const x of targets)x.init=data.init}
+  if(Number.isSafeInteger(data.init)){for(const x of targets){x.init=data.init;x.hasInitiative=true}}
   else if(Number.isSafeInteger(data.mod)&&Math.abs(data.mod)<=999&&['save','roll'].includes(data.mode)){
    for(const x of targets)x.mod=data.mod;
    if(data.mode==='roll')initiativeRoll(u,data.mod,false);
@@ -148,10 +152,90 @@ function groupControl(u,gm){
  if(count<2)return '';
  return `<label class="linkrow"><input type="checkbox" data-field="linked" data-id="${esc(u.id)}" ${u.linked===false?'':'checked'}>Edit together (${count})<small>${u.linked===false?'Individual edits':'HP &amp; TEMP stay separate'}</small></label>`;
 }
-function groupRoll(u,mod){const members=groupMembers(u);if(members.length<2)return;const r=roll('1d20'+(mod>=0?'+'+mod:mod));for(const member of members){member.mod=mod;member.init=r.total}const result={...r,name:u.baseName+' ×'+members.length+' (group initiative)',private:state.global.hideRolls};log(result);if(!demo&&!result.private)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
+function groupRoll(u,mod){const members=groupMembers(u);if(members.length<2)return;const r=roll('1d20'+(mod>=0?'+'+mod:mod));for(const member of members){member.mod=mod;member.init=r.total;member.hasInitiative=true}const result={...r,name:u.baseName+' ×'+members.length+' (group initiative)',private:state.global.hideRolls};log(result);if(!demo&&!result.private)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 async function clearAll(){if(!demo){const m=await OBR.room.getMetadata();const requests=m[KEY+'/imports/'+me];state.importedRequests=[...new Set([...(state.importedRequests||[]),...(Array.isArray(requests)?requests.map(r=>r?.id).filter(Boolean):[])])]}state.units=[];state.active=null;state.round=0;expanded.clear()}
-function step(delta){const list=sorted();if(!list.length||!state.round)return;let i=list.findIndex(u=>u.id===state.active);if(i<0)i=0;let j=i+delta;if(j>=list.length){j=0;state.round++}if(j<0){if(state.round<=1)return;state.round--;j=list.length-1}state.active=list[j].id}
-function remove(id){const list=sorted(),i=list.findIndex(u=>u.id===id);if(state.active===id){state.active=list[i+1]?.id||list[0]?.id||null;if(i===list.length-1&&list.length>1)state.round++}expanded.delete(id);state.units=state.units.filter(u=>u.id!==id);if(!state.units.length){state.active=null;state.round=0}}
+let pendingRoll='';
+function rollTargets(){
+ return state.units.filter(u=>!state.global.excludePlayers||!playerOwned(u));
+}
+function rollKey(targets){
+ return JSON.stringify(targets.map(u=>[u.id,u.init,u.hasInitiative,u.mod,u.linked]));
+}
+function rollAll(confirmed=''){
+ if(role!=='GM')return;
+ const targets=rollTargets();
+ pendingRoll='';
+ if(!targets.length)return;
+ const key=rollKey(targets);
+ if(confirmed!==key&&targets.some(u=>u.hasInitiative||u.init!==0)){
+  pendingRoll=key;return;
+ }
+ const groups=new Map();
+ for(const u of targets){
+  const id=u.linked===false?u:u.baseName;
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(u);
+ }
+ const results=[];
+ for(const members of groups.values()){
+  const die=roll('1d20').total, byMod=new Map();
+  for(const u of members){
+   const mod=u.mod??0;
+   u.init=die+mod;u.hasInitiative=true;
+   if(!byMod.has(mod))byMod.set(mod,[]);
+   byMod.get(mod).push(u);
+  }
+  for(const [mod,units] of byMod){
+   const name=units.length===1?units[0].name:units[0].baseName+' ×'+units.length;
+   results.push({name:name+' (initiative)',expr:'1d20'+(mod>=0?'+':'')+mod,
+    values:[die],mod,total:die+mod,private:state.global.hideRolls});
+  }
+ }
+ logs=[...results,...logs].slice(0,30);
+ notice='';
+ if(!demo&&!state.global.hideRolls){
+  for(let i=0;i<results.length;i+=8){
+   OBR.broadcast.sendMessage(DICE,{initiativeBatch:results.slice(i,i+8)},{destination:'REMOTE'}).catch(fail);
+  }
+ }
+}
+function receiveRolls(data){
+ const rolls=Array.isArray(data?.initiativeBatch)?data.initiativeBatch.slice(0,8):[data];
+ const valid=rolls.filter(r=>r&&!r.private&&typeof r.name==='string'&&typeof r.expr==='string'&&
+  Array.isArray(r.values)&&r.values.length<=999&&Number.isFinite(r.total));
+ if(valid.length){logs=[...valid,...logs].slice(0,30);render()}
+}
+function eligible(u){
+ return !state.global.skipDead||u.hp>0||(state.global.keepPlayers&&playerOwned(u));
+}
+function startCombat(){
+ if(state.round)return;
+ const first=sorted().find(eligible);
+ if(first){state.round=1;state.active=first.id}
+}
+// Traverse the complete order so crossing a skipped first/last entry counts exactly once.
+function step(delta,removing=false){
+ if(!state.round)return;
+ const list=sorted(),i=list.findIndex(u=>u.id===state.active);
+ if(i<0){state.active=list.find(eligible)?.id??null;return}
+ for(let d=1;d<=list.length;d++){
+  const raw=i+delta*d;
+  if(raw<0&&state.round===1)return;
+  const candidate=list[(raw+list.length)%list.length];
+  if((removing&&candidate.id===state.active)||!eligible(candidate))continue;
+  if(raw>=list.length)state.round++;
+  else if(raw<0)state.round--;
+  state.active=candidate.id;
+  return;
+ }
+ if(removing||!list.some(eligible))state.active=null;
+}
+function remove(id){
+ if(state.active===id)step(1,true);
+ expanded.delete(id);
+ state.units=state.units.filter(u=>u.id!==id);
+ if(!state.units.length){state.active=null;state.round=0}
+}
 function roll(expr){
  const normalized=expr.replace(/\s/g,'');
  const m=/^(\d{0,3})d(\d{1,3})([+-]\d{1,6})?$/i.exec(normalized);
@@ -205,6 +289,14 @@ const paths={
  plus:'M5 12h14M12 5v14',lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3'
 };
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
+let selectedTokens=new Set();
+function showSelection(ids=[]){
+ selectedTokens=new Set(ids||[]);
+ // Preserve in-progress HP and modifier edits when the map selection changes.
+ for(const row of app.querySelectorAll('.unit[data-token]')){
+  row.classList.toggle('mapSelected',selectedTokens.has(row.dataset.token));
+ }
+}
 let tab='combat',searchOpen=false,query='';
 function filterUnits(){
  for(const row of app.querySelectorAll('.unit')) row.hidden=!row.querySelector('.identity b').textContent.toLowerCase().includes(query.trim().toLowerCase());
@@ -242,6 +334,11 @@ function renderSettings(){
  <div class="samples" aria-label="Sample HUD colors">${previewToken(true)}${previewToken(false)}</div>
  ${swatch('playerBar','Player-owned HP')}${swatch('npcBar','NPC and unowned HP')}${swatch('shieldColor','AC shield')}</section>`;
  else if(settingsTab==='battle')content=`
+ <section><h2>Initiative &amp; turns</h2>
+ ${toggle('excludePlayers','Exclude player-owned characters from Roll All')}
+ ${toggle('skipDead','Skip combatants at 0 HP')}
+ ${g.skipDead?toggle('keepPlayers','Keep player turns for death saves'):''}
+ <p>Skipped combatants stay listed and rejoin the order when healed.</p></section>
  <section><h2>Battlefield</h2>${swatch('highlightColor','Current turn highlight')}
  <label class="opacity">Opacity<input type="range" min="0" max="1" step="0.05" data-setting="highlightOpacity" value="${g.highlightOpacity}"><output>${Math.round(g.highlightOpacity*100)}%</output></label>
  ${toggle('showSkulls','Show skulls on tokens at 0 HP')}</section>
@@ -253,6 +350,9 @@ function renderSettings(){
  return `<nav aria-label="Settings">${tabs}</nav><div class="prefs">${content}</div>`;
 }
 function render(){const gm=role==='GM',v=gm?{units:sorted(),round:state.round,active:state.active,permissions:defaults}:shared.views?.[me]||{units:[],round:0,active:null,permissions:{}};if(!gm)v.units=v.units.filter(u=>!deletedTokens.has(u.token));const p=v.permissions;const active=v.units.find(u=>u.id===v.active);const combat=!settings&&tab==='combat';
+const noTurns=gm&&v.units.length>0&&!v.units.some(eligible);
+const targets=gm?rollTargets():[];
+if(!combat||!targets.length)pendingRoll='';
 app.innerHTML=`
 <header>
  <div>${settings?'<h1>Settings</h1>':'<h1>Phantom Initiative</h1>'}<small>${gm?'Game Master':'Player'}${demo?' · Local demo':''}</small></div>
@@ -266,17 +366,19 @@ ${settings?'':`<nav>
 ${notice?`<p class="notice">${esc(notice)}</p>`:''}${!gm&&!shared.views?.[me]?'<p class="muted">Waiting for the GM to open the tracker and sync your view.</p>':''}
 ${gm&&settings?renderSettings():combat?`
 <section class="turn row">
- <div class="current"><span>${v.round?'Round '+v.round:'Encounter'}</span><strong>${esc(active?.name||(v.round?'Turn hidden':'Ready to start'))}</strong></div>
+ <div class="current"><span>${v.round?'Round '+v.round:'Encounter'}</span><strong>${esc(noTurns?'No eligible turns':active?.name||(v.round?'Turn hidden':'Ready to start'))}</strong></div>
  ${gm?(state.round?`
  <button data-action="reset" title="Reset combat" aria-label="Reset combat">${icon('reset')}</button>
- <button data-action="prev" title="Previous turn" aria-label="Previous turn">${icon('prev')}</button>
- <button class="primary" data-action="next">Next ${icon('next')}</button>`:`
- <button class="primary" data-action="start" ${!state.units.length?'disabled':''}>Start combat</button>`):''}
+ <button data-action="prev" ${noTurns?'disabled':''} title="Previous turn" aria-label="Previous turn">${icon('prev')}</button>
+ <button class="primary" data-action="next" ${noTurns?'disabled':''}>Next ${icon('next')}</button>`:`
+ <button class="primary" data-action="start" ${noTurns||!state.units.length?'disabled':''}>Start combat</button>`):''}
 </section>
 <section>
-<div class="row heading"><h2>Combatants <span>${v.units.length}</span></h2>${gm?`<button data-action="clear" ${!state.units.length?'disabled':''}>Clear all</button>`:''}</div>
+<div class="row heading"><h2>Combatants <span>${v.units.length}</span></h2>${gm?`<button class="rollall" aria-label="${state.global.excludePlayers?'Roll NPC initiative':'Roll all initiative'}" data-action="rollAll" title="${state.global.excludePlayers?'Roll NPC initiative only':'Roll all initiative'}" ${!targets.length?'disabled':''}>${icon('dice')}${state.global.excludePlayers?'Roll NPCs':'Roll all'}</button><button data-action="clear" ${!state.units.length?'disabled':''}>Clear all</button>`:''}</div>
+${pendingRoll?`<div class="confirmRoll" role="alert">Replace initiative for ${targets.length} combatant${targets.length===1?'':'s'}?
+<div class="row"><button data-action="cancelRoll">Cancel</button><button data-action="reroll" class="primary">Reroll</button></div></div>`:''}
 ${searchOpen?`<input id="search" type="search" aria-label="Search combatants" placeholder="Search combatants" value="${esc(query)}">`:''}
-${v.units.map(u=>{const h=gm?condition(u):u.health, ownStats=!gm&&p.stats&&u.owner===me;return `<div class="unit ${u.id===v.active?'active':''}"><div class="unitline">${portrait(u)}${gm?input(u.id,'init',u.init,'INIT'):p.edit&&u.owner===me?`<form data-init="${esc(u.id)}" class="initform"><input type="number" name="init" required aria-label="Your initiative" value="${u.init===null?'':esc(u.init)}" placeholder="INIT"><button title="Save initiative">✓</button></form>`:`<span class="initnum">${u.init===null?'—':esc(u.init)}</span>`}<div class="identity"><b title="${esc(u.name)}">${esc(u.name)}</b>${h?`<span class="health ${h.toLowerCase()}">${h}</span>`:''}</div>${!gm&&u.owner===me&&(p.edit||ownStats)?`<button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Initiative options">${icon('down')}</button>`:''}${ownStats?`<span class="statline">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:''}<br>AC ${esc(u.ac)}</span>`:''}${gm?`<span class="statline" title="Current / maximum HP; armor class">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:""}<br>AC ${esc(u.ac)}</span><button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Edit combatant">${icon('down')}</button>`:''}</div>${expanded.has(u.id)&&(gm||u.owner===me&&(p.edit||ownStats))?groupControl(u,gm):''}${expanded.has(u.id)&&(gm||p.edit&&u.owner===me)?`<form data-rollinit="${esc(u.id)}" class="row fields initoptions"><label>MOD <input type="number" name="mod" min="-999" max="999" value="${esc(u.mod??0)}" required></label><button name="mode" value="save">Save mod</button><button class="primary" name="mode" value="roll">Roll initiative</button>${gm&&groupMembers(u).length>1?`<button class="group-roll" name="mode" value="group" title="Roll once using this modifier for all matching creatures">Group roll (${groupMembers(u).length})</button>`:''}</form>`:''}${gm&&expanded.has(u.id)?`<div class="row fields">${input(u.id,'hp',u.hp,'HP')}${input(u.id,'max',u.max,'MAX')}${input(u.id,'ac',u.ac,'AC')}${input(u.id,'temp',u.temp??0,'TEMP')}</div><div class="row fields">${u.token?`<span class="ownerlabel" title="Owlbear token creator">${esc(party.find(x=>x.id===u.owner)?.name||(u.owner===me?'GM':u.owner?'Offline owner':'No owner'))}</span>`:`<select aria-label="Assigned player" data-id="${esc(u.id)}" data-field="owner"><option value="">Unassigned</option>${party.filter(x=>x.role!=='GM').map(x=>`<option value="${esc(x.id)}" ${x.id===u.owner?'selected':''}>${esc(x.name)}</option>`).join('')}${u.owner&&!party.some(x=>x.id===u.owner)?`<option value="${esc(u.owner)}" selected>Offline player</option>`:''}</select>`}<button data-remove="${esc(u.id)}" title="Remove combatant">${icon('trash')}</button></div>`:''}${ownStats&&expanded.has(u.id)?`<form class="row fields" data-stats="${esc(u.id)}"><label>HP <input name="hp" ${hpAttrs} value="${esc(u.hp)}" required></label><label>AC <input name="ac" type="number" min="0" value="${esc(u.ac)}" required></label><label>TEMP <input name="temp" type="number" min="0" value="${esc(u.temp??0)}" required></label><button>Save stats</button></form>`:''}</div>`}).join('')||'<p class="muted">No combatants yet.</p>'}
+${v.units.map(u=>{const h=gm?condition(u):u.health, ownStats=!gm&&p.stats&&u.owner===me;return `<div class="unit ${u.id===v.active?'active':''}${u.token&&selectedTokens.has(u.token)?' mapSelected':''}" data-token="${esc(u.token||'')}" ><div class="unitline">${portrait(u)}${gm?input(u.id,'init',u.init,'INIT'):p.edit&&u.owner===me?`<form data-init="${esc(u.id)}" class="initform"><input type="number" name="init" required aria-label="Your initiative" value="${u.init===null?'':esc(u.init)}" placeholder="INIT"><button title="Save initiative">✓</button></form>`:`<span class="initnum">${u.init===null?'—':esc(u.init)}</span>`}<div class="identity"><b title="${esc(u.name)}">${esc(u.name)}</b>${h?`<span class="health ${h.toLowerCase()}">${h}</span>`:''}</div>${!gm&&u.owner===me&&(p.edit||ownStats)?`<button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Initiative options">${icon('down')}</button>`:''}${ownStats?`<span class="statline">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:''}<br>AC ${esc(u.ac)}</span>`:''}${gm?`<span class="statline" title="Current / maximum HP; armor class">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:""}<br>AC ${esc(u.ac)}</span><button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Edit combatant">${icon('down')}</button>`:''}</div>${expanded.has(u.id)&&(gm||u.owner===me&&(p.edit||ownStats))?groupControl(u,gm):''}${expanded.has(u.id)&&(gm||p.edit&&u.owner===me)?`<form data-rollinit="${esc(u.id)}" class="row fields initoptions"><label>MOD <input type="number" name="mod" min="-999" max="999" value="${esc(u.mod??0)}" required></label><button name="mode" value="save">Save mod</button><button class="primary" name="mode" value="roll">Roll initiative</button>${gm&&groupMembers(u).length>1?`<button class="group-roll" name="mode" value="group" title="Roll once using this modifier for all matching creatures">Group roll (${groupMembers(u).length})</button>`:''}</form>`:''}${gm&&expanded.has(u.id)?`<div class="row fields">${input(u.id,'hp',u.hp,'HP')}${input(u.id,'max',u.max,'MAX')}${input(u.id,'ac',u.ac,'AC')}${input(u.id,'temp',u.temp??0,'TEMP')}</div><div class="row fields">${u.token?`<span class="ownerlabel" title="Owlbear token creator">${esc(party.find(x=>x.id===u.owner)?.name||(u.owner===me?'GM':u.owner?'Offline owner':'No owner'))}</span>`:`<select aria-label="Assigned player" data-id="${esc(u.id)}" data-field="owner"><option value="">Unassigned</option>${party.filter(x=>x.role!=='GM').map(x=>`<option value="${esc(x.id)}" ${x.id===u.owner?'selected':''}>${esc(x.name)}</option>`).join('')}${u.owner&&!party.some(x=>x.id===u.owner)?`<option value="${esc(u.owner)}" selected>Offline player</option>`:''}</select>`}<button data-remove="${esc(u.id)}" title="Remove combatant">${icon('trash')}</button></div>`:''}${ownStats&&expanded.has(u.id)?`<form class="row fields" data-stats="${esc(u.id)}"><label>HP <input name="hp" ${hpAttrs} value="${esc(u.hp)}" required></label><label>AC <input name="ac" type="number" min="0" value="${esc(u.ac)}" required></label><label>TEMP <input name="temp" type="number" min="0" value="${esc(u.temp??0)}" required></label><button>Save stats</button></form>`:''}</div>`}).join('')||'<p class="muted">No combatants yet.</p>'}
 ${v.units.length?'<p id="noMatch" class="muted" hidden>No matching combatants.</p>':''}
 </section>
 <footer>${gm?'<form id="add" class="row"><input name="name" placeholder="Creature name" required maxlength="80"><button class="primary">+ Add</button></form><button data-action="tokens">+ Selected map tokens</button>':''}</footer>
@@ -295,7 +397,11 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
  if(b.dataset.action==='resetColors'){mutate(()=>{for(const k of hudColors)state.global[k]=globalDefaults[k]});return}
  if(b.dataset.expand){const id=b.dataset.expand;expanded.has(id)?expanded.delete(id):expanded.add(id);render();return}if(b.dataset.die){await doRoll('1d'+b.dataset.die);return}if(b.dataset.remove){mutate(()=>remove(b.dataset.remove));return}switch(b.dataset.action){case'search':searchOpen=!searchOpen;query='';render();app.querySelector('#search')?.focus();break;
 case'combat':case'dice':tab=b.dataset.action;render();break;
-case'settings':settings=!settings;render();break;case'start':mutate(()=>{if(!state.round&&state.units.length){state.round=1;state.active=sorted()[0].id}});break;case'next':mutate(()=>step(1));break;case'prev':mutate(()=>step(-1));break;case'reset':if(confirm('Reset rounds and turn order? Combatants will remain.'))mutate(()=>{state.round=0;state.active=null});break;case'clear':if(role==='GM'&&confirm('Remove every combatant and reset combat? Map tokens, settings and roll feed will be kept.'))mutate(clearAll);break;case'tokens':if(demo){notice='Map tokens are available inside Owlbear Rodeo.';render();break}if(role!=='GM')break;const ids=await OBR.player.getSelection()||[];const items=await OBR.scene.items.getItems(ids);mutate(()=>{for(const item of items)if(item.layer==='CHARACTER')add(item.name,item.id,item.image?.url||'',item.createdUserId||'',item.visible===false)});break}}catch(err){fail(err)}});
+case'settings':settings=!settings;render();break;case'start':mutate(startCombat);break;
+case'rollAll':mutate(()=>rollAll());break;
+case'cancelRoll':pendingRoll='';render();break;
+case'reroll':{const key=pendingRoll;if(key)mutate(()=>{if(pendingRoll===key)rollAll(key)});break}
+case'next':mutate(()=>step(1));break;case'prev':mutate(()=>step(-1));break;case'reset':if(confirm('Reset rounds and turn order? Combatants will remain.'))mutate(()=>{state.round=0;state.active=null});break;case'clear':if(role==='GM'&&confirm('Remove every combatant and reset combat? Map tokens, settings and roll feed will be kept.'))mutate(clearAll);break;case'tokens':if(demo){notice='Map tokens are available inside Owlbear Rodeo.';render();break}if(role!=='GM')break;const ids=await OBR.player.getSelection()||[];const items=await OBR.scene.items.getItems(ids);mutate(()=>{for(const item of items)if(item.layer==='CHARACTER')add(item.name,item.id,item.image?.url||'',item.createdUserId||'',item.visible===false)});break}}catch(err){fail(err)}});
 app.addEventListener('keydown',e=>{
  if(e.target.dataset.field==='hp'&&e.key==='Enter'){e.preventDefault();e.target.blur()}
 });
@@ -331,6 +437,9 @@ async function refreshPortraits(){
 if(demo){me='local';party=[{id:'player-demo',name:'Example player',role:'PLAYER'}];load();render()}else{
 app.textContent='Connecting to Owlbear Rodeo…';OBR.onReady(async()=>{try{
   me=await OBR.player.getId();role=await OBR.player.getRole();
+  let selectionUpdated=false;
+  OBR.player.onChange(player=>{selectionUpdated=true;showSelection(player.selection)});
+  OBR.player.getSelection().then(ids=>{if(!selectionUpdated)showSelection(ids)}).catch(console.warn);
   const metadata=await OBR.room.getMetadata();deletedTokens=new Set(metadata[DELETED]||[]);
   room=await roomIdentity(metadata);
   if(role==='GM'){load();await refreshPortraits()}
@@ -347,6 +456,6 @@ app.textContent='Connecting to Owlbear Rodeo…';OBR.onReady(async()=>{try{
     if(!sender){notice='Could not identify initiative requester. Check SDK player connection data.';render();return}
     mutate(()=>playerEdit(sender.id,data));
   });
-  OBR.broadcast.onMessage(DICE,event=>{const r=event.data;if(r&&typeof r.name==='string'&&Array.isArray(r.values)&&r.values.length<=999&&Number.isFinite(r.total))log(r)});
+  OBR.broadcast.onMessage(DICE,event=>receiveRolls(event.data));
   ready=true;notice='';render();if(role==='GM'){const m=await OBR.room.getMetadata();await consumeImports();setInterval(()=>consumeImports(),1000);reconcile(m);OBR.scene.items.onChange(syncItems);if(await OBR.scene.isReady())syncItems(await OBR.scene.items.getItems());await queue;await publish();}
 }catch(e){app.textContent='';notice='Connection failed: '+String(e?.message||e);const el=document.createElement('p');el.className='notice';el.textContent=notice;app.append(el)}})}
