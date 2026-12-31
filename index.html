@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Phantom Initiative v0.6.0</title>
+  <title>Phantom Initiative v0.8.1</title>
   <style id="phantom-styles">
 :root{color-scheme:dark;--accent:#bc9cff;--line:#424551;--muted:#c2c4d1;--card:#2d3245;--ink:#1e2332;font:14px/1.4 Roboto,"Segoe UI",Arial,sans-serif;color:#f6f6fa;background:#262934}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#686e82 transparent}
@@ -67,7 +67,11 @@ input::-webkit-inner-spin-button{appearance:none}
 .fields button{align-self:end}
 .initoptions label{max-width:68px}
 .group-roll,[data-action=tokens],.dice [data-die]{border:1px solid #73658f}
-input[name=delta]{width:88px;font-size:13px}
+.hp{text-align:center;color:var(--muted)}
+[data-remove]{margin-left:auto}
+.limits{display:block;margin:0 0 8px}
+.log summary{color:var(--accent);font-size:12px;cursor:pointer;padding-top:4px}
+.log details p{max-height:112px;overflow:auto;font-size:12px;margin:5px 0;line-height:1.6}
 .ownerlabel,select{flex:1;min-width:80px;font-size:13px}
 [data-remove]{color:#ffadb8!important}
 footer{padding:0 14px}
@@ -93,6 +97,11 @@ input[type=range]{width:100px;padding:0}
 .log b{color:white}
 .log svg{width:14px;height:14px;vertical-align:middle;margin-right:4px}
 @media(max-width:370px){.unitline{gap:5px;padding-inline:7px}.fields{padding-inline:8px}.turn{margin:8px;padding:9px}.statline{font-size:11px}.fields button{padding-inline:7px}}
+
+.linkrow{display:flex;align-items:center;gap:8px;padding:8px 13px;color:var(--accent);font-size:13px;flex-wrap:wrap}
+.linkrow small{margin-left:auto;font-size:11px}
+.linkrow input{cursor:pointer}
+.fields label input.hp{min-width:0}
 </style>
 </head>
 <body>

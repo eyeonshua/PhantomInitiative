@@ -15,8 +15,8 @@ const perms=id=>({...defaults,...state.permissions[id],initiative:state.global.i
 const condition=u=>u.hp<=0?'Dead':u.hp<=u.max/2?'Bloodied':'Healthy';
 const portrait=u=>{const url=String(u.image||'');return /^https?:\/\//i.test(url)?`<img class="portrait" src="${esc(url)}" alt="" referrerpolicy="no-referrer">`:`<span class="portrait fallback">${esc((u.name||'?').slice(0,2).toUpperCase())}</span>`};
 const storageKey=()=>KEY+':'+room+':'+me;
-function load(){try{state=JSON.parse(localStorage.getItem(storageKey()))||blank()}catch{state=blank()}state.global={...globalDefaults,...state.global};for(const u of state.units){u.baseName??=u.name;u.mod??=0;u.temp??=0}}
-function view(id){const p=perms(id);return {permissions:p,round:state.round,active:p.turn?state.active:null,activeToken:p.turn?state.units.find(u=>u.id===state.active)?.token||null:null,units:sorted().filter(u=>!state.global.hideUntilStart||state.round>0||u.owner===id).map(u=>({id:u.id,name:u.name,owner:u.owner,token:u.token,image:u.image||'',mod:u.owner===id?u.mod??0:null,...(u.owner===id&&p.stats?{hp:u.hp,max:u.max,ac:u.ac,temp:u.temp??0}:{}),init:p.initiative?u.init:null,health:p.health?condition(u):null}))}}
+function load(){try{state=JSON.parse(localStorage.getItem(storageKey()))||blank()}catch{state=blank()}state.global={...globalDefaults,...state.global};for(const u of state.units){u.baseName??=u.name;u.mod??=0;u.temp??=0;u.xp??=0}}
+function view(id){const p=perms(id);return {permissions:p,round:state.round,active:p.turn?state.active:null,activeToken:p.turn?state.units.find(u=>u.id===state.active)?.token||null:null,units:sorted().filter(u=>!state.global.hideUntilStart||state.round>0||u.owner===id).map(u=>({id:u.id,name:u.name,owner:u.owner,token:u.token,image:u.image||'',editCount:u.owner===id?editTargets(u,id).length:0,mod:u.owner===id?u.mod??0:null,...(u.owner===id&&p.stats?{hp:u.hp,max:u.max,ac:u.ac,temp:u.temp??0}:{}),init:p.initiative?u.init:null,health:p.health?condition(u):null}))}}
 async function publish(){if(!ready)return;localStorage.setItem(storageKey(),JSON.stringify(state)); if(!demo){const views=Object.fromEntries(party.filter(p=>p.role!=='GM').map(p=>[p.id,view(p.id)]));await OBR.room.setMetadata({[KEY+'/trackedTokens']:state.units.map(u=>u.token).filter(Boolean),[KEY+'/consumed/'+me]:state.importedRequests||[],[KEY]:{views,showSkulls:state.global.showSkulls,members:party.map(p=>p.id),activeToken:state.units.find(u=>u.id===state.active)?.token||null,highlight:{color:state.global.highlightColor,opacity:state.global.highlightOpacity}}})}}
 // Always read the current mailbox, not an event snapshot. Serialize with UI edits.
 let draining=false;
@@ -56,7 +56,7 @@ async function consumeImports(){
 }
 function mutate(fn){if(role!=='GM'||!ready)return;return queue=queue.then(async()=>{await fn();render();await publish()}).catch(fail)}
 function fail(e){notice=String(e?.message||e);render()}
-function add(name,token=null,image='',owner=''){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner||existing.owner;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,init:0,mod:0,hp:10,max:10,ac:10,temp:0,owner,order:Date.now()+state.units.length})}
+function add(name,token=null,image='',owner=''){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner||existing.owner;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,init:0,mod:0,hp:10,max:10,ac:10,xp:0,temp:0,linked:state.units.find(x=>x.baseName===baseName)?.linked??true,owner,order:Date.now()+state.units.length})}
 let reconciling=false;
 async function reconcile(metadata){
   if(reconciling||!ready||demo)return;
@@ -73,6 +73,52 @@ async function reconcile(metadata){
 function syncItems(items){if(role!=='GM'||!ready)return;const byId=new Map(items.map(i=>[i.id,i]));if(state.units.some(u=>u.token&&byId.has(u.token)&&(u.owner!== (byId.get(u.token).createdUserId||'')||u.image!==(byId.get(u.token).image?.url||''))))mutate(()=>{for(const u of state.units){const item=byId.get(u.token);if(item){u.owner=item.createdUserId||'';u.image=item.image?.url||''}}})}
 function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 function groupMembers(u){return state.units.filter(x=>x.baseName===u.baseName)}
+// Group by the original token name, never by a stripped numeric suffix.
+function editTargets(u,player=null){
+ const members=u.linked===false?[u]:groupMembers(u);
+ return player===null?members:members.filter(x=>x.owner===player);
+}
+function editField(u,field,value){
+ if(field==='owner'){u.owner=value;return}
+ if(field==='linked'){for(const x of groupMembers(u))x.linked=value;return}
+ if(field==='hp'){
+  setHP(u,value);
+  notice='';return;
+ }
+ if(!['temp','max','ac','xp','init','mod'].includes(field))return;
+ const n=Number(value);
+ if(String(value).trim()===''||!Number.isSafeInteger(n))throw Error('Enter a whole number.');
+ for(const x of field==='temp'?[u]:editTargets(u)){
+  if(field==='max'){
+   const full=x.hp===x.max&&x.hp>0;
+   x.max=Math.max(1,n);
+   x.hp=full?x.max:Math.min(x.hp,x.max);
+  }
+  else x[field]=['init','mod'].includes(field)?n:Math.max(0,n);
+ }
+ notice='';
+}
+function playerEdit(id,data){
+ const u=state.units.find(x=>x.id===data.id);
+ if(!u||u.owner!==id)return;
+ const p=perms(id),targets=editTargets(u,id);
+ if(data.stats){
+  if(!p.stats)return;
+  updateStats(u,data.stats,targets);
+ }else if(p.edit){
+  if(Number.isSafeInteger(data.init)){for(const x of targets)x.init=data.init}
+  else if(Number.isSafeInteger(data.mod)&&Math.abs(data.mod)<=999&&['save','roll'].includes(data.mode)){
+   for(const x of targets)x.mod=data.mod;
+   if(data.mode==='roll')initiativeRoll(u,data.mod,false);
+  }
+ }
+}
+function groupControl(u,gm){
+ if(!gm)return u.editCount>1?`<small class="linkrow">Editing ${u.editCount} owned copies · HP &amp; TEMP stay separate</small>`:'';
+ const count=groupMembers(u).length;
+ if(count<2)return '';
+ return `<label class="linkrow"><input type="checkbox" data-field="linked" data-id="${esc(u.id)}" ${u.linked===false?'':'checked'}>Edit together (${count})<small>${u.linked===false?'Individual edits':'HP &amp; TEMP stay separate'}</small></label>`;
+}
 function groupRoll(u,mod){const members=groupMembers(u);if(members.length<2)return;const r=roll('1d20'+(mod>=0?'+'+mod:mod));for(const member of members){member.mod=mod;member.init=r.total}const result={...r,name:u.baseName+' ×'+members.length+' (group initiative)',private:state.global.hideRolls};log(result);if(!demo&&!result.private)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 async function clearAll(){if(!demo){const m=await OBR.room.getMetadata();const requests=m[KEY+'/imports/'+me];state.importedRequests=[...new Set([...(state.importedRequests||[]),...(Array.isArray(requests)?requests.map(r=>r?.id).filter(Boolean):[])])]}state.units=[];state.active=null;state.round=0;expanded.clear()}
 function step(delta){const list=sorted();if(!list.length||!state.round)return;let i=list.findIndex(u=>u.id===state.active);if(i<0)i=0;let j=i+delta;if(j>=list.length){j=0;state.round++}if(j<0){if(state.round<=1)return;state.round--;j=list.length-1}state.active=list[j].id}
@@ -105,14 +151,16 @@ function setHP(u,raw){
  u.temp=(u.temp??0)-absorbed;
  u.hp=clamp(u.hp+amount+absorbed,0,u.max);
 }
-function updateStats(u,stats){
+function updateStats(u,stats,targets=[u]){
  const {hp,ac,temp}=stats;
  if(![ac,temp].every(x=>x===undefined||(Number.isSafeInteger(x)&&x>=0)))return;
- if(typeof hp!=='string'&&!Number.isSafeInteger(hp))return;
- try{hpChange(hp)}catch{return}
+ if(hp!==undefined){
+  if(typeof hp!=='string'&&!Number.isSafeInteger(hp))return;
+  try{hpChange(hp)}catch{return}
+ }
  if(temp!==undefined)u.temp=temp;
- if(ac!==undefined)u.ac=ac;
- setHP(u,hp);
+ if(hp!==undefined)setHP(u,hp);
+ if(ac!==undefined)for(const x of targets)x.ac=ac;
 }
 function log(r){logs.unshift(r);logs=logs.slice(0,30);render()}
 const hpAttrs='type="text" class="hp" title="Set HP, −10 damage, +10 healing" autocomplete="off" maxlength="16"';
@@ -158,7 +206,7 @@ ${gm&&settings?`<div class="prefs"><section><h2>Battlefield</h2><div class="row"
 <section>
 <div class="row heading"><h2>Combatants <span>${v.units.length}</span></h2>${gm?`<button data-action="clear" ${!state.units.length?'disabled':''}>Clear all</button>`:''}</div>
 ${searchOpen?`<input id="search" type="search" aria-label="Search combatants" placeholder="Search combatants" value="${esc(query)}">`:''}
-${v.units.map(u=>{const h=gm?condition(u):u.health, ownStats=!gm&&p.stats&&u.owner===me;return `<div class="unit ${u.id===v.active?'active':''}"><div class="unitline">${portrait(u)}${gm?input(u.id,'init',u.init,'INIT'):p.edit&&u.owner===me?`<form data-init="${esc(u.id)}" class="initform"><input type="number" name="init" required aria-label="Your initiative" value="${u.init===null?'':esc(u.init)}" placeholder="INIT"><button title="Save initiative">✓</button></form>`:`<span class="initnum">${u.init===null?'—':esc(u.init)}</span>`}<div class="identity"><b title="${esc(u.name)}">${esc(u.name)}</b>${h?`<span class="health ${h.toLowerCase()}">${h}</span>`:''}</div>${!gm&&u.owner===me&&(p.edit||ownStats)?`<button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Initiative options">${icon('down')}</button>`:''}${ownStats?`<span class="statline">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:''}<br>AC ${esc(u.ac)}</span>`:''}${gm?`<span class="statline" title="Current / maximum HP; armor class">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:""}<br>AC ${esc(u.ac)}</span><button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Edit combatant">${icon('down')}</button>`:''}</div>${expanded.has(u.id)&&(gm||p.edit&&u.owner===me)?`<form data-rollinit="${esc(u.id)}" class="row fields initoptions"><label>MOD <input type="number" name="mod" min="-999" max="999" value="${esc(u.mod??0)}" required></label><button name="mode" value="save">Save mod</button><button class="primary" name="mode" value="roll">Roll initiative</button>${gm&&groupMembers(u).length>1?`<button class="group-roll" name="mode" value="group" title="Roll once using this modifier for all matching creatures">Group roll (${groupMembers(u).length})</button>`:''}</form>`:''}${gm&&expanded.has(u.id)?`<div class="row fields">${input(u.id,'hp',u.hp,'HP')}${input(u.id,'max',u.max,'MAX')}${input(u.id,'ac',u.ac,'AC')}${input(u.id,'temp',u.temp??0,'TEMP')}</div><div class="row fields">${u.token?`<span class="ownerlabel" title="Owlbear token creator">${esc(party.find(x=>x.id===u.owner)?.name||(u.owner===me?'GM':u.owner?'Offline owner':'No owner'))}</span>`:`<select aria-label="Assigned player" data-id="${esc(u.id)}" data-field="owner"><option value="">Unassigned</option>${party.filter(x=>x.role!=='GM').map(x=>`<option value="${esc(x.id)}" ${x.id===u.owner?'selected':''}>${esc(x.name)}</option>`).join('')}${u.owner&&!party.some(x=>x.id===u.owner)?`<option value="${esc(u.owner)}" selected>Offline player</option>`:''}</select>`}<button data-remove="${esc(u.id)}" title="Remove combatant">${icon('trash')}</button></div>`:''}${ownStats&&expanded.has(u.id)?`<form class="row fields" data-stats="${esc(u.id)}"><label>HP <input name="hp" ${hpAttrs} value="${esc(u.hp)}" required></label><label>AC <input name="ac" type="number" min="0" value="${esc(u.ac)}" required></label><label>TEMP <input name="temp" type="number" min="0" value="${esc(u.temp??0)}" required></label><button>Save stats</button></form>`:''}</div>`}).join('')||'<p class="muted">No combatants yet.</p>'}
+${v.units.map(u=>{const h=gm?condition(u):u.health, ownStats=!gm&&p.stats&&u.owner===me;return `<div class="unit ${u.id===v.active?'active':''}"><div class="unitline">${portrait(u)}${gm?input(u.id,'init',u.init,'INIT'):p.edit&&u.owner===me?`<form data-init="${esc(u.id)}" class="initform"><input type="number" name="init" required aria-label="Your initiative" value="${u.init===null?'':esc(u.init)}" placeholder="INIT"><button title="Save initiative">✓</button></form>`:`<span class="initnum">${u.init===null?'—':esc(u.init)}</span>`}<div class="identity"><b title="${esc(u.name)}">${esc(u.name)}</b>${h?`<span class="health ${h.toLowerCase()}">${h}</span>`:''}</div>${!gm&&u.owner===me&&(p.edit||ownStats)?`<button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Initiative options">${icon('down')}</button>`:''}${ownStats?`<span class="statline">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:''}<br>AC ${esc(u.ac)}</span>`:''}${gm?`<span class="statline" title="Current / maximum HP; armor class">${esc(u.hp)}/${esc(u.max)} HP${u.temp?` +${esc(u.temp)}T`:""}<br>AC ${esc(u.ac)}</span><button class="expand" data-expand="${esc(u.id)}" aria-expanded="${expanded.has(u.id)}" title="Edit combatant">${icon('down')}</button>`:''}</div>${expanded.has(u.id)&&(gm||u.owner===me&&(p.edit||ownStats))?groupControl(u,gm):''}${expanded.has(u.id)&&(gm||p.edit&&u.owner===me)?`<form data-rollinit="${esc(u.id)}" class="row fields initoptions"><label>MOD <input type="number" name="mod" min="-999" max="999" value="${esc(u.mod??0)}" required></label><button name="mode" value="save">Save mod</button><button class="primary" name="mode" value="roll">Roll initiative</button>${gm&&groupMembers(u).length>1?`<button class="group-roll" name="mode" value="group" title="Roll once using this modifier for all matching creatures">Group roll (${groupMembers(u).length})</button>`:''}</form>`:''}${gm&&expanded.has(u.id)?`<div class="row fields">${input(u.id,'hp',u.hp,'HP')}${input(u.id,'max',u.max,'MAX')}${input(u.id,'ac',u.ac,'AC')}${input(u.id,'temp',u.temp??0,'TEMP')}${input(u.id,'xp',u.xp??0,'XP')}</div><div class="row fields">${u.token?`<span class="ownerlabel" title="Owlbear token creator">${esc(party.find(x=>x.id===u.owner)?.name||(u.owner===me?'GM':u.owner?'Offline owner':'No owner'))}</span>`:`<select aria-label="Assigned player" data-id="${esc(u.id)}" data-field="owner"><option value="">Unassigned</option>${party.filter(x=>x.role!=='GM').map(x=>`<option value="${esc(x.id)}" ${x.id===u.owner?'selected':''}>${esc(x.name)}</option>`).join('')}${u.owner&&!party.some(x=>x.id===u.owner)?`<option value="${esc(u.owner)}" selected>Offline player</option>`:''}</select>`}<button data-remove="${esc(u.id)}" title="Remove combatant">${icon('trash')}</button></div>`:''}${ownStats&&expanded.has(u.id)?`<form class="row fields" data-stats="${esc(u.id)}"><label>HP <input name="hp" ${hpAttrs} value="${esc(u.hp)}" required></label><label>AC <input name="ac" type="number" min="0" value="${esc(u.ac)}" required></label><label>TEMP <input name="temp" type="number" min="0" value="${esc(u.temp??0)}" required></label><button>Save stats</button></form>`:''}</div>`}).join('')||'<p class="muted">No combatants yet.</p>'}
 ${v.units.length?'<p id="noMatch" class="muted" hidden>No matching combatants.</p>':''}
 </section>
 <footer>${gm?'<form id="add" class="row"><input name="name" placeholder="Creature name" required maxlength="80"><button class="primary">+ Add</button></form><button data-action="tokens">+ Selected map tokens</button>':''}</footer>
@@ -174,13 +222,19 @@ app.addEventListener('keydown',e=>{
  if(e.target.dataset.field==='hp'&&e.key==='Enter'){e.preventDefault();e.target.blur()}
 });
 app.addEventListener('focusin',e=>{if(e.target.matches('input.hp'))e.target.select()});
-app.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.field)mutate(()=>{const u=state.units.find(x=>x.id===d.id);if(!u)return;if(d.field==='owner')u.owner=t.value;else if(d.field==='max'){u.max=Math.max(1,Math.trunc(num(t.value,1)));u.hp=Math.min(u.hp,u.max)}else if(d.field==='hp'){setHP(u,t.value);notice=''}else if(['temp','ac'].includes(d.field))u[d.field]=Math.max(0,Math.trunc(num(t.value)));else if(d.field==='init')u.init=Math.trunc(num(t.value))});if(d.setting)mutate(()=>{if(d.setting==='highlightColor'&&/^#[0-9a-f]{6}$/i.test(t.value))state.global.highlightColor=t.value;if(d.setting==='highlightOpacity')state.global.highlightOpacity=clamp(num(t.value),0,1)});if(d.global)mutate(()=>state.global[d.global]=t.checked);if(d.perm)mutate(()=>{state.permissions[d.player]??={};state.permissions[d.player][d.perm]=t.checked})});
-app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,fd=new FormData(f);try{if(f.id==='add'){const name=String(fd.get('name')).trim();if(name)mutate(()=>add(name));f.reset()}if(f.id==='dice')await doRoll(String(fd.get('expr')));if(f.dataset.rollinit){const mod=Number(fd.get('mod')),mode=e.submitter?.value||'save';if(!Number.isSafeInteger(mod)||Math.abs(mod)>999)throw Error('Invalid initiative modifier.');if(role==='GM')mutate(()=>{const u=state.units.find(x=>x.id===f.dataset.rollinit);if(u){if(mode==='group')groupRoll(u,mod);else {u.mod=mod;if(mode==='roll')initiativeRoll(u,mod)}}});else if(!demo)await OBR.broadcast.sendMessage(REQUEST,{id:f.dataset.rollinit,mod,mode},{destination:'REMOTE'})}if(f.dataset.stats&&!demo){const stats={hp:String(fd.get('hp')).trim()};
- hpChange(stats.hp);
+app.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.field){
+ const value=d.field==='linked'?t.checked:t.value;
+ mutate(()=>{const u=state.units.find(x=>x.id===d.id);if(u)editField(u,d.field,value)});
+ }
+ if(d.setting)mutate(()=>{if(d.setting==='highlightColor'&&/^#[0-9a-f]{6}$/i.test(t.value))state.global.highlightColor=t.value;if(d.setting==='highlightOpacity')state.global.highlightOpacity=clamp(num(t.value),0,1)});if(d.global)mutate(()=>state.global[d.global]=t.checked);if(d.perm)mutate(()=>{state.permissions[d.player]??={};state.permissions[d.player][d.perm]=t.checked})});
+app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,fd=new FormData(f);try{if(f.id==='add'){const name=String(fd.get('name')).trim();if(name)mutate(()=>add(name));f.reset()}if(f.id==='dice')await doRoll(String(fd.get('expr')));if(f.dataset.rollinit){const mod=Number(fd.get('mod')),mode=e.submitter?.value||'save';if(!Number.isSafeInteger(mod)||Math.abs(mod)>999)throw Error('Invalid initiative modifier.');if(role==='GM')mutate(()=>{const u=state.units.find(x=>x.id===f.dataset.rollinit);if(u){if(mode==='group')groupRoll(u,mod);else {editField(u,'mod',mod);if(mode==='roll')initiativeRoll(u,mod)}}});else if(!demo)await OBR.broadcast.sendMessage(REQUEST,{id:f.dataset.rollinit,mod,mode},{destination:'REMOTE'})}if(f.dataset.stats&&!demo){const stats={};
+ const hp=f.elements.namedItem('hp');
+ if(hp.value!==hp.defaultValue){stats.hp=hp.value.trim();hpChange(stats.hp)}
  for(const k of ['ac','temp']){
   const field=f.elements.namedItem(k);
   if(field.value!==field.defaultValue)stats[k]=Number(field.value);
  }
+ if(!Object.keys(stats).length)return;
  notice='';
  await OBR.broadcast.sendMessage(REQUEST,{id:f.dataset.stats,stats},{destination:'REMOTE'})}if(f.dataset.init&&!demo){const init=Number(fd.get('init'));if(Number.isSafeInteger(init))await OBR.broadcast.sendMessage(REQUEST,{id:f.dataset.init,init},{destination:'REMOTE'})}}catch(err){fail(err)}});
 async function roomIdentity(metadata){
@@ -213,7 +267,7 @@ app.textContent='Connecting to Owlbear Rodeo…';OBR.onReady(async()=>{try{
     // Broadcast connection IDs are not necessarily persistent player IDs.
     const sender=party.find(p=>p.role!=='GM'&&((p.connectionId!=null&&String(p.connectionId)===String(event.connectionId))||p.id===event.connectionId));
     if(!sender){notice='Could not identify initiative requester. Check SDK player connection data.';render();return}
-    mutate(()=>{const u=state.units.find(x=>x.id===data.id);if(!u||u.owner!==sender.id)return;const p=perms(sender.id);if(data.stats){if(!p.stats)return;updateStats(u,data.stats);return}if(p.edit){if(Number.isSafeInteger(data.init))u.init=data.init;else {u.mod=data.mod;if(data.mode==='roll')initiativeRoll(u,data.mod,false)}}});
+    mutate(()=>playerEdit(sender.id,data));
   });
   OBR.broadcast.onMessage(DICE,event=>{const r=event.data;if(r&&typeof r.name==='string'&&Array.isArray(r.values)&&r.values.length<=999&&Number.isFinite(r.total))log(r)});
   ready=true;notice='';render();if(role==='GM'){const m=await OBR.room.getMetadata();await consumeImports();setInterval(()=>consumeImports(),1000);reconcile(m);OBR.scene.items.onChange(syncItems);if(await OBR.scene.isReady())syncItems(await OBR.scene.items.getItems());await queue;await publish();}
