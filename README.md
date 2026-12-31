@@ -1,26 +1,5 @@
 # ⚔️ Phantom Initiative
 
-**v1.0.0** · [Release notes and upgrade guide](RELEASE.md)
-
-Phantom Initiative is a combat tracker extension for [Owlbear Rodeo](https://www.owlbear.rodeo/), designed for Dungeons & Dragons 5e. It brings initiative, turn management, health tracking, dice rolling, and battlefield tools together in a compact interface inspired by Owlbear Rodeo’s Outliner.
-
-Built for Dungeon Masters and players alike, Phantom Initiative helps keep combat organized without constantly switching between tools or interrupting the flow of a session.
-
-## Installation
-
-Use the hosted extension manifest below. Its version depends on the current deployment.
-
-```text
-https://phantom-initiative.vercel.app/manifest.json
-```
-
-1. Open your Owlbear Rodeo dashboard and go to **Extensions**.
-2. Choose **Add a custom extension** and paste the URL above.
-3. Add Phantom Initiative and enable it in your room.
-4. Click the crossed-swords icon in the room toolbar to open the tracker.
-
-Players can access the extension in the enabled room or install it using the same link if needed. No additional software is required to use the hosted extension.
-
 ## Features
 
 ### Initiative Tracking
@@ -35,17 +14,26 @@ Manage the entire encounter from a single initiative list.
 - Allow authorized players to roll and edit initiative for their own characters.
 - Automatically number creatures with identical names, such as Goblin 1, Goblin 2, and Goblin 3, without renaming their map tokens.
 
+<img width="1226" height="669" alt="image" src="https://github.com/user-attachments/assets/104065fa-fea9-45be-b27e-6809c6bb9f65" />
+
+
 ### Roll All Initiative
 
 On **Combat**, select **Roll all** beside the combatant count. The GM rolls once per linked group and once per independent combatant. Each creature adds its own saved modifier. Turn off **Edit together** to roll identical creatures independently. The entire roster is included even when a search is active. If an eligible initiative is already set, confirm **Reroll** or choose **Cancel**. Rerolling preserves the current combatant and round.
 
 In **Settings → Encounter → Initiative & turns**, enable **Exclude player-owned characters from Roll All** to change the button to **Roll NPCs**. This preserves player values even when the group contains both NPC and player tokens. **Private GM rolls** also applies to these rolls. Initiative visibility still follows the tracker settings.
 
+<img width="435" height="612" alt="image" src="https://github.com/user-attachments/assets/c41155e3-4999-405d-8aab-5829ba4f3c3e" />
+
+
 ### Group Initiative
 
 Prepare large encounters without rolling separately for every identical monster.
 
 Expand a combatant that shares its original name with another combatant, enter its initiative modifier, and select **Group Roll**. One D20 roll is applied to every matching creature in the group.
+
+<img width="418" height="359" alt="image" src="https://github.com/user-attachments/assets/4100c072-f2e0-428a-970d-4b1f68b17c46" />
+
 
 ### Editing a group
 
@@ -82,6 +70,8 @@ The Add and Remove context menu options adapt to whether selected character toke
 
 The active combatant is emphasized in the tracker, and players can see the current turn when permitted by the GM. Reset and Clear All require confirmation.
 
+<img width="1173" height="692" alt="image" src="https://github.com/user-attachments/assets/e564a2e4-1f82-4eb5-b26a-cc380fc83e88" />
+
 ### Skip dead combatants
 
 Under **Settings → Encounter → Initiative & turns**, **Skip combatants at 0 HP** starts enabled. Start, Next and Previous pass over ineligible entries without removing them. **Keep player turns for death saves** starts enabled, so player-owned characters still act at zero HP. Turn this off to skip everyone at zero HP.
@@ -91,6 +81,8 @@ Healed combatants rejoin at their normal initiative. If no one is eligible, comb
 ### Locate Token
 
 Select one or more character tokens on the map. A gold ring marks the corresponding portraits in **Combat** for the person selecting them. Clear the selection to remove the rings. The purple current-turn highlight stays separate. Matching uses token IDs, so copies with identical names are distinct.
+
+<img width="809" height="697" alt="image" src="https://github.com/user-attachments/assets/febec537-a550-44f6-8f36-88a03d503c0d" />
 
 ### Token HUD
 
@@ -107,6 +99,9 @@ Use the four switches independently. For example, turn off both under **My view*
 - Choose a color swatch to change either HP color or the shield. **Reset colors** restores the three defaults without changing access. The sample tokens illustrate the palette regardless of visibility.
 - **Settings → Players** controls room visibility and individual permissions. HP bars require both shared HP and permission to see health indicators. The AC switch works independently. Hidden map tokens and combatants withheld before the encounter do not show player overlays.
 - **Settings → Encounter** controls the turn highlight, death markers, private rolls and pre-combat visibility.
+
+<img width="433" height="620" alt="image" src="https://github.com/user-attachments/assets/af7fdbea-0787-4373-8274-aad495cef685" />
+
 
 ### Battlefield Highlight
 
@@ -144,6 +139,9 @@ The GM can edit these four values. Authorized players can view their own statist
 
 Health indicators update automatically as HP changes. Temporary HP does not affect the health category. Dead is a tracker label for zero HP, not an automatic ruling that a D&D character has died.
 
+<img width="1374" height="690" alt="image" src="https://github.com/user-attachments/assets/8fafb0cf-45fc-43ca-9f59-e6caa11c3575" />
+
+
 #### Quick Damage and Healing
 
 Type directly in **HP**. GMs can press Enter or leave the field. Players with permission to edit their own stats use **Save stats**.
@@ -164,6 +162,9 @@ The marker uses the transparent 512 × 512 pixel artwork in `public/skull-dead.p
 
 At zero HP, a skull appears over the linked map token and follows it as it moves. Healing above zero or removing the combatant clears the skull. The GM can toggle **Settings → Encounter → Battlefield → Show skulls on tokens at 0 HP**. This starts enabled. Players only see skulls when they can see the token and its Dead health indicator.
 
+<img width="788" height="614" alt="image" src="https://github.com/user-attachments/assets/bdea4256-d73d-4ed1-b7b8-d8fa6ef20197" />
+
+
 ### Dice Roller and Roll Feed
 
 Roll dice directly inside Phantom Initiative, with results displayed in the extension's roll feed.
@@ -182,6 +183,9 @@ Use the D4, D6, D8, D10, D12, D20, and D100 shortcuts or enter a custom expressi
 - Public results broadcast to the room. Initiative rolls stay private during hidden preparation and whenever any connected player lacks access to initiative values.
 - A roll feed showing the expression, individual dice results, modifier, and total (up to 30 recent entries per open tracker).
 - **Private GM Rolls:** Keep GM dice results in the GM's own feed rather than broadcasting them to players. Initiative totals may still be visible if initiative sharing is enabled.
+
+<img width="428" height="611" alt="image" src="https://github.com/user-attachments/assets/11144f2d-0332-4c9d-be51-8282a2b0bb0e" />
+
 
 ### Player Access and Permissions
 
@@ -208,18 +212,6 @@ Enable **Hide non-owned combatants until combat starts** to let players prepare 
 
 This setting changes tracker visibility only; it does not hide tokens on the battlefield.
 
-### Visual Design
-
-Phantom Initiative features a distinctive, combat-focused interface:
-
-- Dark slate panels and lavender controls inspired by Owlbear Rodeo.
-- Switch between Combat and Dice & feed. Use the magnifying glass to filter combatants by name and the gear to open GM settings.
-- Compact combatant rows and small token portraits.
-- Expandable details to minimize unnecessary scrolling.
-- Clear active-turn and health indicators.
-- Custom crossed-swords toolbar icon.
-- Matching slate scrollbar styling for the tracker and roll feed.
-
 ## Quick Start for Dungeon Masters
 
 1. Open Phantom Initiative and select the character tokens you want to include in combat.
@@ -238,29 +230,3 @@ Phantom Initiative features a distinctive, combat-focused interface:
 3. Enter your initiative and save it, or expand your character to set a modifier and roll initiative.
 4. If permitted, expand your character to edit HP, AC, and temporary HP, then press **Save Stats**.
 5. Follow the current turn and round counter and use the dice roller if enabled.
-
-## Development and Local Testing
-
-Phantom Initiative is built using JavaScript, CSS, Vite, and the Owlbear Rodeo SDK.
-
-Requires Node.js 20 or later. From the project root:
-
-```bash
-npm ci
-npm run dev
-```
-
-Open the localhost URL printed by Vite to try the standalone GM demo. Map integration requires an Owlbear Rodeo room.
-
-To generate a production build and run the automated tests:
-
-```bash
-npm run check:release
-```
-
-Deploy the `dist` directory to an HTTPS static host at the domain root, using the included Vercel configuration if hosting on Vercel. Install the hosted `manifest.json` URL in Owlbear Rodeo. After an update, verify the hosted manifest version and reinstall the extension if cached assets or background scripts remain outdated.
-
-
-## Release verification
-
-See [RELEASE.md](RELEASE.md) for the two-client test plan, deployment steps and rollback instructions.
