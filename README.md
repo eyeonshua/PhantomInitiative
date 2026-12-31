@@ -6,7 +6,7 @@ Phantom Initiative is a combat tracker extension for [Owlbear Rodeo](https://www
 
 Built for Dungeon Masters and players alike, Phantom Initiative helps keep combat organized without constantly switching between tools or interrupting the flow of a session.
 
-**Current version:** 0.7.0 · **Status:** Active development
+**v0.9.0 pre-release** · Final feature milestone before v1.0.0
 
 ## Installation
 
@@ -32,7 +32,7 @@ Manage the entire encounter from a single initiative list.
 - Add player characters, monsters, NPCs, and manually created combatants.
 - Automatically sort combatants from highest to lowest initiative.
 - Set initiative manually or roll directly from the tracker.
-- Save individual initiative modifiers, including positive and negative bonuses.
+- Save initiative modifiers, including positive and negative bonuses.
 - Roll initiative using `1d20 + modifier`.
 - Allow authorized players to roll and edit initiative for their own characters.
 - Automatically number creatures with identical names, such as Goblin 1, Goblin 2, and Goblin 3, without renaming their map tokens.
@@ -43,7 +43,14 @@ Prepare large encounters without rolling separately for every identical monster.
 
 Expand a combatant that shares its original name with another combatant, enter its initiative modifier, and select **Group Roll**. One D20 roll is applied to every matching creature in the group.
 
-Group members share an initiative value and modifier but retain separate turns, HP, temporary HP, and AC. Matching uses the original, case-sensitive creature name rather than its numbered display name. Individual initiative rolls remain available.
+### Editing a group
+
+Expand any numbered copy. **Edit together** starts on for creatures with the same original, case-sensitive name. The tracker ignores the numbers it adds to tell copies apart. Turn this off for a group to edit just one creature. Turning it back on links future edits and preserves existing values.
+
+- Set **MAX** to 50 on any full-health Water Weird to bring all full-health copies to 50/50. Injured creatures keep their current HP up to the new maximum. Creatures at zero stay at zero.
+- MAX, AC, manual initiative and saved initiative modifiers update together.
+- **HP and TEMP always belong to one creature.** Leave **Edit together** checked and enter `-5` in Water Weird 3’s HP field. With no temporary HP, it drops to 45/50 while Water Weird 1 and 2 remain at 50/50. Damage uses only the selected creature’s temporary HP. Healing and direct HP entries also affect only that creature.
+- Players can only edit permitted fields on their own copies. Ownership and turns stay separate. **Roll initiative** rolls for one creature. **Group roll** explicitly rolls once for the whole group.
 
 ### Owlbear Rodeo Token Integration
 
@@ -71,6 +78,22 @@ The Add and Remove context menu options adapt to whether selected character toke
 
 The active combatant is emphasized in the tracker, and players can see the current turn when permitted by the GM. Reset and Clear All require confirmation.
 
+### Token HUD
+
+Add a character token to initiative and open **Settings → Token HUD**. The HP bar sits above the token and shows current and maximum HP. The translucent shield at the lower right displays armor class. Each marker follows its own token, including numbered copies. Manual entries without a map token have no overlay.
+
+| Map visibility | My view (GM) | Players |
+| --- | --- | --- |
+| HP bar | On | Off |
+| AC shield | On | Off |
+
+Use the four switches independently. For example, turn off both under **My view** and enable only **AC shield** under **Players** to show the party armor classes while keeping your map clear. Sharing reveals exact values. Existing permissions to edit owned stats in the tracker are independent.
+
+- **Player-owned HP** defaults to green. **NPC and unowned HP** defaults to red. A GM-created token counts as an NPC. Ownership uses the same creator ID as the tracker. Known roles persist when players disconnect.
+- Choose a color swatch to change either HP color or the shield. **Reset colors** restores the three defaults without changing access. The sample tokens illustrate the palette regardless of visibility.
+- **Settings → Players** controls room visibility and individual permissions. HP bars require both shared HP and permission to see health indicators. The AC switch works independently. Hidden map tokens and combatants withheld before the encounter do not show player overlays.
+- **Settings → Encounter** controls the turn highlight, death markers, private rolls and pre-combat visibility.
+
 ### Battlefield Highlight
 
 Easily identify whose turn it is without searching through the map.
@@ -78,7 +101,7 @@ Easily identify whose turn it is without searching through the map.
 - A translucent circular highlight appears beneath the active map token.
 - The highlight is attached to the token and follows its movement.
 - It transfers to the next active token as combat progresses.
-- The GM can customize its color and opacity from **Settings → Battlefield**.
+- The GM can customize its color and opacity from **Settings → Encounter → Battlefield**.
 - The highlight is sized at approximately 114% of the token's dimensions to remain visible around its artwork.
 - Resetting or clearing combat removes the active highlight.
 
@@ -95,7 +118,7 @@ Expand a combatant to manage its combat statistics.
 | **AC** | Armor Class. |
 | **TEMP** | Temporary hit points. |
 
-The GM can edit all four values. Authorized players can view their own statistics and edit their current HP, AC, and temporary HP. Maximum HP remains editable by the GM only.
+The GM can edit these four values. Authorized players can view their own statistics and edit their current HP, AC, and temporary HP. Maximum HP remains editable by the GM only.
 
 #### Automatic Health Indicators
 
@@ -123,7 +146,9 @@ Damage absorbs temporary HP first, then reduces normal HP. Healing restores norm
 
 #### Skull markers
 
-At zero HP, a skull appears over the linked map token and follows it as it moves. Healing above zero or removing the combatant clears the skull. The GM can toggle **Settings → Battlefield → Show skulls on tokens at 0 HP**. This starts enabled. Players only see skulls when they can see the token and its Dead health indicator.
+The marker uses the transparent 512 × 512 pixel artwork in `public/skull-dead.png`. After deployment, open `/skull-dead.png?v=072` on your extension domain to verify the image loads. Reload the room to clear old local markers.
+
+At zero HP, a skull appears over the linked map token and follows it as it moves. Healing above zero or removing the combatant clears the skull. The GM can toggle **Settings → Encounter → Battlefield → Show skulls on tokens at 0 HP**. This starts enabled. Players only see skulls when they can see the token and its Dead health indicator.
 
 ### Dice Roller and Roll Feed
 
@@ -222,19 +247,14 @@ node --test test/*.test.cjs
 
 Deploy the `dist` directory to an HTTPS static host at the domain root, using the included Vercel configuration if hosting on Vercel. Install the hosted `manifest.json` URL in Owlbear Rodeo. After an update, verify the hosted manifest version and reinstall the extension if cached assets or background scripts remain outdated.
 
-## Current Limitations
 
-Phantom Initiative is an actively developed extension, not a complete D&D rules engine.
+## Pre-release check before v1.0.0
 
-- The GM tracker should remain open during combat to process player requests and queued token changes.
-- Encounter state is stored in the authoritative GM's browser. Changing browsers or clearing local storage may lose encounter data.
-- Player-specific views use shared room metadata. UI visibility restrictions are not a guarantee of data confidentiality against other clients inspecting metadata.
-- Token creator IDs do not fully reproduce native Owlbear ownership permissions.
-- Initiative ties use insertion order; zero-HP creatures are not automatically skipped.
-- Dice rolls are client-generated. The roll feed is not a permanent combat history.
-- Recent context menu changes and highlight behavior still require live SDK and multiplayer verification; automated tests simulate SDK behavior.
+1. Join a room as GM and connect a player in another browser. Add one token created by each participant. Confirm green and red bars and both shields on the GM map only.
+2. Share HP and AC one at a time. Disable both GM switches and verify the player view remains unchanged. Revoke health permission and confirm only the shared AC shield remains.
+3. Move, resize, rotate and hide a token. Check that the HUD follows without duplicates and disappears from the player map when hidden.
+4. Set a group maximum, damage one member, then heal it. Confirm independent bars, death markers and AC updates. Remove it from initiative, clear the roster and switch scenes to check for stale overlays.
 
----
 
 **Phantom Initiative** · *The battlefield is yours to command.*
 

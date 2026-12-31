@@ -2,7 +2,8 @@ import OBR from '@owlbear-rodeo/sdk';
 const KEY='com.phantominitiative.tracker', REQUEST=KEY+'/request', DICE=KEY+'/dice', ROOM_KEY=KEY+'/room-key';
 const DELETED=KEY+'/deleted';
 const defaults={edit:true,dice:true,initiative:true,health:true,turn:true,stats:true};
-const globalDefaults={showSkulls:true,initiative:true,health:true,hideUntilStart:false,hideRolls:false,highlightColor:"#ff1738",highlightOpacity:0.25};
+const globalDefaults={gmHP:true,gmAC:true,shareHP:false,shareAC:false,
+ playerBar:'#24884b',npcBar:'#c73841',shieldColor:'#292b38',showSkulls:true,initiative:true,health:true,hideUntilStart:false,hideRolls:false,highlightColor:"#ff1738",highlightOpacity:0.25};
 const blank=()=>({units:[],round:0,active:null,permissions:{},global:{...globalDefaults}});
 let deletedTokens=new Set();
 let state=blank(), shared={views:{},members:[]}, me='', role='GM', party=[], room='demo', demo=!new URLSearchParams(location.search).has('obr')&&window.parent===window, logs=[], settings=false, notice='', queue=Promise.resolve(), ready=demo, expanded=new Set(), unsub=[];
@@ -16,8 +17,23 @@ const condition=u=>u.hp<=0?'Dead':u.hp<=u.max/2?'Bloodied':'Healthy';
 const portrait=u=>{const url=String(u.image||'');return /^https?:\/\//i.test(url)?`<img class="portrait" src="${esc(url)}" alt="" referrerpolicy="no-referrer">`:`<span class="portrait fallback">${esc((u.name||'?').slice(0,2).toUpperCase())}</span>`};
 const storageKey=()=>KEY+':'+room+':'+me;
 function load(){try{state=JSON.parse(localStorage.getItem(storageKey()))||blank()}catch{state=blank()}state.global={...globalDefaults,...state.global};for(const u of state.units){u.baseName??=u.name;u.mod??=0;u.temp??=0;delete u.xp}}
-function view(id){const p=perms(id);return {permissions:p,round:state.round,active:p.turn?state.active:null,activeToken:p.turn?state.units.find(u=>u.id===state.active)?.token||null:null,units:sorted().filter(u=>!state.global.hideUntilStart||state.round>0||u.owner===id).map(u=>({id:u.id,name:u.name,owner:u.owner,token:u.token,image:u.image||'',editCount:u.owner===id?editTargets(u,id).length:0,mod:u.owner===id?u.mod??0:null,...(u.owner===id&&p.stats?{hp:u.hp,max:u.max,ac:u.ac,temp:u.temp??0}:{}),init:p.initiative?u.init:null,health:p.health?condition(u):null}))}}
-async function publish(){if(!ready)return;localStorage.setItem(storageKey(),JSON.stringify(state)); if(!demo){const views=Object.fromEntries(party.filter(p=>p.role!=='GM').map(p=>[p.id,view(p.id)]));await OBR.room.setMetadata({[KEY+'/trackedTokens']:state.units.map(u=>u.token).filter(Boolean),[KEY+'/consumed/'+me]:state.importedRequests||[],[KEY]:{views,showSkulls:state.global.showSkulls,members:party.map(p=>p.id),activeToken:state.units.find(u=>u.id===state.active)?.token||null,highlight:{color:state.global.highlightColor,opacity:state.global.highlightOpacity}}})}}
+function playerOwned(u){
+ if(!u.owner||u.owner===me)return false;
+ const online=party.find(p=>p.id===u.owner);
+ return online?online.role==='PLAYER':(u.ownerClassId===u.owner?u.playerOwned:true);
+}
+function sharedHud(u,p){
+ const g=state.global;
+ if(!u.token||u.mapHidden||!(g.shareAC||g.shareHP&&p.health))return {};
+ const hud={};
+ if(g.shareHP&&p.health)Object.assign(hud,{hp:u.hp,max:u.max,color:playerOwned(u)?g.playerBar:g.npcBar});
+ if(g.shareAC)Object.assign(hud,{ac:u.ac,shield:g.shieldColor});
+ return {hud};
+}
+function view(id){const p=perms(id);return {permissions:p,round:state.round,active:p.turn?state.active:null,activeToken:p.turn?state.units.find(u=>u.id===state.active)?.token||null:null,units:sorted().filter(u=>!state.global.hideUntilStart||state.round>0||u.owner===id).map(u=>({...sharedHud(u,p),id:u.id,name:u.name,owner:u.owner,token:u.token,image:u.image||'',editCount:u.owner===id?editTargets(u,id).length:0,mod:u.owner===id?u.mod??0:null,...(u.owner===id&&p.stats?{hp:u.hp,max:u.max,ac:u.ac,temp:u.temp??0}:{}),init:p.initiative?u.init:null,health:p.health?condition(u):null}))}}
+async function publish(){if(!ready)return;
+ for(const u of state.units){u.playerOwned=playerOwned(u);u.ownerClassId=u.owner}
+ localStorage.setItem(storageKey(),JSON.stringify(state)); if(!demo){const views=Object.fromEntries(party.filter(p=>p.role!=='GM').map(p=>[p.id,view(p.id)]));await OBR.room.setMetadata({[KEY+'/trackedTokens']:state.units.map(u=>u.token).filter(Boolean),[KEY+'/consumed/'+me]:state.importedRequests||[],[KEY]:{views,showSkulls:state.global.showSkulls,members:party.map(p=>p.id),activeToken:state.units.find(u=>u.id===state.active)?.token||null,highlight:{color:state.global.highlightColor,opacity:state.global.highlightOpacity}}})}}
 // Always read the current mailbox, not an event snapshot. Serialize with UI edits.
 let draining=false;
 async function consumeImports(){
@@ -45,7 +61,7 @@ async function consumeImports(){
         for(const entry of r.items){
           if(!entry?.id)continue;
           if(r.action==='remove'){const u=state.units.find(u=>u.token===entry.id);if(u)remove(u.id)}
-          else if(r.action==='add'){const item=items.get(entry.id);if(item)add(item.name,item.id,item.image?.url||'',item.createdUserId||'')}
+          else if(r.action==='add'){const item=items.get(entry.id);if(item)add(item.name,item.id,item.image?.url||'',item.createdUserId||'',item.visible===false)}
         }
         consumed.add(r.id);
       }
@@ -56,7 +72,7 @@ async function consumeImports(){
 }
 function mutate(fn){if(role!=='GM'||!ready)return;return queue=queue.then(async()=>{await fn();render();await publish()}).catch(fail)}
 function fail(e){notice=String(e?.message||e);render()}
-function add(name,token=null,image='',owner=''){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner||existing.owner;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,init:0,mod:0,hp:10,max:10,ac:10,temp:0,linked:state.units.find(x=>x.baseName===baseName)?.linked??true,owner,order:Date.now()+state.units.length})}
+function add(name,token=null,image='',owner='',mapHidden=false){const existing=token&&state.units.find(u=>u.token===token);if(existing){existing.image=image||existing.image;existing.owner=owner;existing.mapHidden=mapHidden;return;}const baseName=name||'Creature';const used=new Set(state.units.map(u=>u.name));let display=baseName,n=2;if(used.has(display)){const first=state.units.find(u=>u.name===baseName&&u.baseName===baseName);if(first&&!used.has(baseName+' 1')){first.name=baseName+' 1';used.add(first.name)}while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}else if(state.units.some(u=>u.baseName===baseName)){while(used.has(baseName+' '+n))n++;display=baseName+' '+n;}state.units.push({id:crypto.randomUUID(),name:display,baseName,token,image,mapHidden,init:0,mod:0,hp:10,max:10,ac:10,temp:0,linked:state.units.find(x=>x.baseName===baseName)?.linked??true,owner,order:Date.now()+state.units.length})}
 let reconciling=false;
 async function reconcile(metadata){
   if(reconciling||!ready||demo)return;
@@ -70,7 +86,20 @@ async function reconcile(metadata){
     if(gone.length)await mutate(()=>{for(const id of gone)remove(id)});
   }catch(e){fail(e)}finally{reconciling=false}
 }
-function syncItems(items){if(role!=='GM'||!ready)return;const byId=new Map(items.map(i=>[i.id,i]));if(state.units.some(u=>u.token&&byId.has(u.token)&&(u.owner!== (byId.get(u.token).createdUserId||'')||u.image!==(byId.get(u.token).image?.url||''))))mutate(()=>{for(const u of state.units){const item=byId.get(u.token);if(item){u.owner=item.createdUserId||'';u.image=item.image?.url||''}}})}
+function syncItems(items){
+ if(role!=='GM'||!ready)return;
+ const byId=new Map(items.map(i=>[i.id,i]));
+ const changes=state.units.some(u=>{
+  const t=byId.get(u.token);
+  return t&&(u.owner!==(t.createdUserId||'')||u.image!==(t.image?.url||'')||!!u.mapHidden!==(t.visible===false));
+ });
+ if(changes)mutate(()=>{
+  for(const u of state.units){
+   const t=byId.get(u.token);
+   if(t){u.owner=t.createdUserId||'';u.image=t.image?.url||'';u.mapHidden=t.visible===false}
+  }
+ });
+}
 function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 function groupMembers(u){return state.units.filter(x=>x.baseName===u.baseName)}
 // Group by the original token name, never by a stripped numeric suffix.
@@ -182,10 +211,51 @@ function filterUnits(){
  const empty=app.querySelector('#noMatch');
  if(empty)empty.hidden=!!app.querySelector('.unit:not([hidden])');
 }
+let settingsTab='hud';
+const hudColors=['playerBar','npcBar','shieldColor'];
+const permissionLabels={edit:'Edit own initiative',dice:'Use dice roller',initiative:'View initiative values',health:'View health indicators and shared HP bars',turn:'View current turn',stats:'Edit own HP, AC and temporary HP'};
+function toggle(key,label,caption=label){
+ return `<label class="switch"><span>${caption}</span><input type="checkbox" role="switch" aria-label="${label}" data-global="${key}" ${state.global[key]?'checked':''}></label>`;
+}
+function swatch(key,label){
+ return `<label class="swatch">${label}<input type="color" data-setting="${key}" value="${esc(state.global[key])}"></label>`;
+}
+function previewToken(player){
+ const g=state.global,hp=player?'27/31':'9/18',ac=player?16:12;
+ const art=player?'<path d="M12 3 3 7v5c0 5 5 8 9 10 4-2 9-5 9-10V7ZM12 6v13" />':'<path d="M4 4 8 7 12 6 16 7 20 4 19 12 16 18 12 21 8 18 5 12ZM8 11l2 2m6-2-2 2"/>';
+ return `<div class="sample" style="--bar:${esc(player?g.playerBar:g.npcBar)};--pct:${player?87:50}%;--shield:${esc(g.shieldColor)}">
+ <div class="exampleHP">${hp}</div><div class="coin"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round">${art}</svg><b>${ac}</b></div>
+ <small>${player?'Player-owned':'NPC'}</small></div>`;
+}
+function renderSettings(){
+ const g=state.global,players=party.filter(x=>x.role!=='GM');
+ const tabs=Object.entries({hud:'Token HUD',battle:'Encounter',access:'Players'}).map(([key,name])=>
+  `<button data-panel="${key}" aria-pressed="${key===settingsTab}">${name}</button>`).join('');
+ let content;
+ if(settingsTab==='hud')content=`
+ <section><h2>Map visibility</h2>
+ <div class="matrix"><small>Show on tokens</small><small>My view</small><small>Players</small>
+ <span>HP bar</span>${toggle('gmHP','HP bar for me','')}${toggle('shareHP','HP bar for players','')}
+ <span>AC shield</span>${toggle('gmAC','AC shield for me','')}${toggle('shareAC','AC shield for players','')}</div>
+ <p>Sharing reveals exact numbers. HP bars also require permission to view health indicators.</p></section>
+ <section><div class="row spread"><h2>HUD colors</h2><button data-action="resetColors">Reset colors</button></div>
+ <div class="samples" aria-label="Sample HUD colors">${previewToken(true)}${previewToken(false)}</div>
+ ${swatch('playerBar','Player-owned HP')}${swatch('npcBar','NPC and unowned HP')}${swatch('shieldColor','AC shield')}</section>`;
+ else if(settingsTab==='battle')content=`
+ <section><h2>Battlefield</h2>${swatch('highlightColor','Current turn highlight')}
+ <label class="opacity">Opacity<input type="range" min="0" max="1" step="0.05" data-setting="highlightOpacity" value="${g.highlightOpacity}"><output>${Math.round(g.highlightOpacity*100)}%</output></label>
+ ${toggle('showSkulls','Show skulls on tokens at 0 HP')}</section>
+ <section><h2>Encounter privacy</h2>${toggle('hideUntilStart','Hide other combatants until combat starts')}
+ <p>Players can still prepare their own tokens.</p>${toggle('hideRolls','Private GM rolls')}</section>`;
+ else content=`<section><h2>Room visibility</h2>${toggle('initiative','Show initiative values')}${toggle('health','Show health indicators')}
+ <p>Turning a setting off here overrides player permissions. Health indicators also control skulls and shared HP bars.</p></section>
+ <section><h2>Player permissions</h2>${players.map(x=>`<div class="perm"><b>${esc(x.name)}</b>${Object.keys(defaults).map(k=>`<label class="switch"><span>${permissionLabels[k]}</span><input type="checkbox" role="switch" data-player="${esc(x.id)}" data-perm="${k}" ${(state.permissions[x.id]?.[k]??true)?'checked':''}></label>`).join('')}</div>`).join('')||'<p>Individual controls appear when players join.</p>'}</section>`;
+ return `<nav aria-label="Settings">${tabs}</nav><div class="prefs">${content}</div>`;
+}
 function render(){const gm=role==='GM',v=gm?{units:sorted(),round:state.round,active:state.active,permissions:defaults}:shared.views?.[me]||{units:[],round:0,active:null,permissions:{}};if(!gm)v.units=v.units.filter(u=>!deletedTokens.has(u.token));const p=v.permissions;const active=v.units.find(u=>u.id===v.active);const combat=!settings&&tab==='combat';
 app.innerHTML=`
 <header>
- <div><h1>Phantom Initiative</h1><small>${gm?'Game Master':'Player'}${demo?' · Local demo':''}</small></div>
+ <div>${settings?'<h1>Settings</h1>':'<h1>Phantom Initiative</h1>'}<small>${gm?'Game Master':'Player'}${demo?' · Local demo':''}</small></div>
  ${combat?`<button data-action="search" title="Search combatants" aria-label="Search combatants" aria-pressed="${searchOpen}">${icon(searchOpen?'close':'search')}</button>`:''}
  ${gm?`<button data-action="settings" title="Settings" aria-label="Settings" aria-pressed="${settings}">${icon(settings?'close':'settings')}</button>`:''}
 </header>
@@ -194,7 +264,7 @@ ${settings?'':`<nav>
  <button data-action="dice" aria-pressed="${!combat}">${icon('dice')} Dice &amp; feed</button>
 </nav>`}
 ${notice?`<p class="notice">${esc(notice)}</p>`:''}${!gm&&!shared.views?.[me]?'<p class="muted">Waiting for the GM to open the tracker and sync your view.</p>':''}
-${gm&&settings?`<div class="prefs"><section><h2>Battlefield</h2><div class="row"><label>Highlight <input type="color" data-setting="highlightColor" value="${esc(state.global.highlightColor)}"></label><label>Opacity <input type="range" min="0" max="1" step="0.05" data-setting="highlightOpacity" value="${esc(state.global.highlightOpacity)}"> ${Math.round(state.global.highlightOpacity*100)}%</label></div><label><input type="checkbox" data-global="showSkulls" ${state.global.showSkulls?'checked':''}> Show skulls on tokens at 0 HP</label><label><input type="checkbox" data-global="hideUntilStart" ${state.global.hideUntilStart?'checked':''}> Hide non-owned combatants until combat starts</label><br><label><input type="checkbox" data-global="hideRolls" ${state.global.hideRolls?'checked':''}> Private GM rolls</label><h2>Access control</h2><label><input type="checkbox" data-global="initiative" ${state.global.initiative?'checked':''}> Show initiative globally</label><br><label><input type="checkbox" data-global="health" ${state.global.health?'checked':''}> Show health globally</label>${party.filter(x=>x.role!=='GM').map(x=>`<div class="perm"><b>${esc(x.name)}</b>${Object.keys(defaults).map(k=>`<label><input type="checkbox" data-player="${esc(x.id)}" data-perm="${k}" ${(state.permissions[x.id]?.[k]??true)?'checked':''}> ${esc(({edit:'Edit own initiative',dice:'Use dice roller',initiative:'View initiative values',health:'View health indicators',turn:'View current turn',stats:'Edit own HP, AC and temporary HP'})[k])}</label>`).join('')}</div>`).join('')}<p class="muted">Global visibility switches override individual settings.</p></section></div>`:combat?`
+${gm&&settings?renderSettings():combat?`
 <section class="turn row">
  <div class="current"><span>${v.round?'Round '+v.round:'Encounter'}</span><strong>${esc(active?.name||(v.round?'Turn hidden':'Ready to start'))}</strong></div>
  ${gm?(state.round?`
@@ -214,10 +284,18 @@ ${v.units.length?'<p id="noMatch" class="muted" hidden>No matching combatants.</
 if(combat&&searchOpen)filterUnits();
 }
 async function doRoll(expr){if(role!=='GM'&&!shared.views?.[me]?.permissions.dice)return;const result=roll(expr);notice="";const r={...result,name:demo?'Local GM':await OBR.player.getName(),private:role==='GM'&&state.global.hideRolls};log(r);if(!demo&&!r.private)await OBR.broadcast.sendMessage(DICE,r,{destination:'REMOTE'})}
-app.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;filterUnits()}});
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.expand){const id=b.dataset.expand;expanded.has(id)?expanded.delete(id):expanded.add(id);render();return}if(b.dataset.die){await doRoll('1d'+b.dataset.die);return}if(b.dataset.remove){mutate(()=>remove(b.dataset.remove));return}switch(b.dataset.action){case'search':searchOpen=!searchOpen;query='';render();app.querySelector('#search')?.focus();break;
+app.addEventListener('input',e=>{const field=e.target;
+ if(field.dataset.setting==='highlightOpacity')field.nextElementSibling.value=Math.round(field.value*100)+'%';
+ if(hudColors.includes(field.dataset.setting)){
+  const k=field.dataset.setting;
+  app.querySelectorAll('.sample').forEach((el,i)=>{if(k==='shieldColor'||k===(i?'npcBar':'playerBar'))el.style.setProperty(k==='shieldColor'?'--shield':'--bar',field.value)});
+ }
+ if(e.target.id==='search'){query=e.target.value;filterUnits()}});
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.panel&&role==='GM'){settingsTab=b.dataset.panel;render();return}
+ if(b.dataset.action==='resetColors'){mutate(()=>{for(const k of hudColors)state.global[k]=globalDefaults[k]});return}
+ if(b.dataset.expand){const id=b.dataset.expand;expanded.has(id)?expanded.delete(id):expanded.add(id);render();return}if(b.dataset.die){await doRoll('1d'+b.dataset.die);return}if(b.dataset.remove){mutate(()=>remove(b.dataset.remove));return}switch(b.dataset.action){case'search':searchOpen=!searchOpen;query='';render();app.querySelector('#search')?.focus();break;
 case'combat':case'dice':tab=b.dataset.action;render();break;
-case'settings':settings=!settings;render();break;case'start':mutate(()=>{if(!state.round&&state.units.length){state.round=1;state.active=sorted()[0].id}});break;case'next':mutate(()=>step(1));break;case'prev':mutate(()=>step(-1));break;case'reset':if(confirm('Reset rounds and turn order? Combatants will remain.'))mutate(()=>{state.round=0;state.active=null});break;case'clear':if(role==='GM'&&confirm('Remove every combatant and reset combat? Map tokens, settings and roll feed will be kept.'))mutate(clearAll);break;case'tokens':if(demo){notice='Map tokens are available inside Owlbear Rodeo.';render();break}if(role!=='GM')break;const ids=await OBR.player.getSelection()||[];const items=await OBR.scene.items.getItems(ids);mutate(()=>{for(const item of items)if(item.layer==='CHARACTER')add(item.name,item.id,item.image?.url||'',item.createdUserId||'')});break}}catch(err){fail(err)}});
+case'settings':settings=!settings;render();break;case'start':mutate(()=>{if(!state.round&&state.units.length){state.round=1;state.active=sorted()[0].id}});break;case'next':mutate(()=>step(1));break;case'prev':mutate(()=>step(-1));break;case'reset':if(confirm('Reset rounds and turn order? Combatants will remain.'))mutate(()=>{state.round=0;state.active=null});break;case'clear':if(role==='GM'&&confirm('Remove every combatant and reset combat? Map tokens, settings and roll feed will be kept.'))mutate(clearAll);break;case'tokens':if(demo){notice='Map tokens are available inside Owlbear Rodeo.';render();break}if(role!=='GM')break;const ids=await OBR.player.getSelection()||[];const items=await OBR.scene.items.getItems(ids);mutate(()=>{for(const item of items)if(item.layer==='CHARACTER')add(item.name,item.id,item.image?.url||'',item.createdUserId||'',item.visible===false)});break}}catch(err){fail(err)}});
 app.addEventListener('keydown',e=>{
  if(e.target.dataset.field==='hp'&&e.key==='Enter'){e.preventDefault();e.target.blur()}
 });
@@ -226,7 +304,7 @@ app.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.field){
  const value=d.field==='linked'?t.checked:t.value;
  mutate(()=>{const u=state.units.find(x=>x.id===d.id);if(u)editField(u,d.field,value)});
  }
- if(d.setting)mutate(()=>{if(d.setting==='highlightColor'&&/^#[0-9a-f]{6}$/i.test(t.value))state.global.highlightColor=t.value;if(d.setting==='highlightOpacity')state.global.highlightOpacity=clamp(num(t.value),0,1)});if(d.global)mutate(()=>state.global[d.global]=t.checked);if(d.perm)mutate(()=>{state.permissions[d.player]??={};state.permissions[d.player][d.perm]=t.checked})});
+ if(d.setting)mutate(()=>{if((hudColors.includes(d.setting)||d.setting==='highlightColor')&&/^#[0-9a-f]{6}$/i.test(t.value))state.global[d.setting]=t.value;if(d.setting==='highlightOpacity')state.global.highlightOpacity=clamp(num(t.value),0,1)});if(d.global)mutate(()=>state.global[d.global]=t.checked);if(d.perm)mutate(()=>{state.permissions[d.player]??={};state.permissions[d.player][d.perm]=t.checked})});
 app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,fd=new FormData(f);try{if(f.id==='add'){const name=String(fd.get('name')).trim();if(name)mutate(()=>add(name));f.reset()}if(f.id==='dice')await doRoll(String(fd.get('expr')));if(f.dataset.rollinit){const mod=Number(fd.get('mod')),mode=e.submitter?.value||'save';if(!Number.isSafeInteger(mod)||Math.abs(mod)>999)throw Error('Invalid initiative modifier.');if(role==='GM')mutate(()=>{const u=state.units.find(x=>x.id===f.dataset.rollinit);if(u){if(mode==='group')groupRoll(u,mod);else {editField(u,'mod',mod);if(mode==='roll')initiativeRoll(u,mod)}}});else if(!demo)await OBR.broadcast.sendMessage(REQUEST,{id:f.dataset.rollinit,mod,mode},{destination:'REMOTE'})}if(f.dataset.stats&&!demo){const stats={};
  const hp=f.elements.namedItem('hp');
  if(hp.value!==hp.defaultValue){stats.hp=hp.value.trim();hpChange(stats.hp)}

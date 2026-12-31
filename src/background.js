@@ -1,4 +1,5 @@
-import OBR, { buildShape, buildImage } from '@owlbear-rodeo/sdk';
+import { HUD, syncHud } from './hud.js';
+import OBR, { buildShape, buildImage, buildPath } from '@owlbear-rodeo/sdk';
 const KEY='com.phantominitiative.tracker';
 let queue=Promise.resolve();
 OBR.onReady(async()=>{
@@ -130,12 +131,29 @@ async function syncSkulls(items,dead,gm){
   }
   if(add.length)await OBR.scene.local.addItems(add);
 }
+function hudRows(metadata,gm,me){
+ if(!gm)return metadata[KEY]?.views?.[me]?.units||[];
+ try{
+  const saved=JSON.parse(localStorage.getItem(KEY+':'+metadata[KEY+'/room-key']+':'+me));
+  const g=saved?.global||{};
+  if(g.gmHP===false&&g.gmAC===false)return [];
+  return (saved?.units||[]).filter(u=>u.token).map(u=>{
+   const owned=u.playerOwned??(u.owner&&u.owner!==me);
+   const hud={};
+   if(g.gmHP!==false)Object.assign(hud,{hp:u.hp,max:u.max,color:owned?(g.playerBar||'#24884b'):g.npcBar});
+   if(g.gmAC!==false)Object.assign(hud,{ac:u.ac,shield:g.shieldColor});
+   return {token:u.token,hud};
+  });
+ }catch{return []}
+}
 async function startSceneWatch(gm,me){
   const DELETED=KEY+'/deleted', MARK=KEY+'/highlight';
   let known=null, metadata=await OBR.room.getMetadata(), serial=Promise.resolve(), current='', markerId=null;
   const enqueue=fn=>{serial=serial.then(fn).catch(e=>console.warn('Phantom scene integration',e));return serial};
   let hadSkulls=false;
   async function overlays(items){
+    try{await syncHud(OBR.scene,buildPath,items,hudRows(metadata,gm,me),gm,dimensions)}
+    catch(e){console.warn('Phantom token HUD',e)}
     const dead=deadTokens(metadata,gm,me);
     if(dead.size||hadSkulls){
       hadSkulls=true;
@@ -170,8 +188,9 @@ async function startSceneWatch(gm,me){
     if(gm&&track&&known){const removed=[...known].filter(id=>!items.some(i=>i.id===id));if(removed.length){const m=await OBR.room.getMetadata();const linked=new Set(Object.values(m[KEY]?.views||{}).flatMap(v=>v.units.map(u=>u.token)));const gone=removed.filter(id=>linked.has(id)||id===m[KEY]?.activeToken|| (m[KEY+'/trackedTokens']||[]).includes(id));if(gone.length){metadata={...m,[DELETED]:[...new Set([...(m[DELETED]||[]),...gone])]};await OBR.room.setMetadata({[DELETED]:metadata[DELETED]})}}}
     known=ids;await overlays(items);
   }
+  OBR.scene.grid.onChange(()=>enqueue(async()=>{if(await OBR.scene.isReady())await overlays(await OBR.scene.items.getItems())}));
   OBR.scene.items.onChange(items=>enqueue(()=>scan(items)));
   OBR.room.onMetadataChange(m=>{metadata=m;enqueue(async()=>{if(await OBR.scene.isReady())await overlays(await OBR.scene.items.getItems())})});
-  OBR.scene.onReadyChange(ready=>{known=null;current='';markerId=null;if(ready)enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]||i.metadata?.[SKULL]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)})});
-  if(await OBR.scene.isReady())await enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]||i.metadata?.[SKULL]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)});
+  OBR.scene.onReadyChange(ready=>{known=null;current='';markerId=null;if(ready)enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]||i.metadata?.[SKULL]||i.metadata?.[HUD]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)})});
+  if(await OBR.scene.isReady())await enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]||i.metadata?.[SKULL]||i.metadata?.[HUD]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)});
 }
