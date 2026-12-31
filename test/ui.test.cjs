@@ -13,11 +13,11 @@ test('tracker has inline compact styling without a separate stylesheet dependenc
 test('release versions and popover URL match',()=>{
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const manifest=read('public/manifest.json'), pkg=read('package.json'), lock=read('package-lock.json');
- assert.equal(manifest.version,'0.6.0'); assert.equal(pkg.version,manifest.version);
+ assert.equal(manifest.version,'1.0.0'); assert.equal(pkg.version,manifest.version);
  assert.equal(lock.version,pkg.version); assert.equal(lock.packages[''].version,pkg.version);
- assert.equal(manifest.action.popover,'/?v=060');
+ assert.equal(manifest.action.popover,'/?v=100');
 });
-test('scrollbar is styled inline and background URL is versioned',()=>{const html=fs.readFileSync('index.html','utf8');assert.match(html,/scrollbar-color:#686e82 transparent/);assert.match(html,/::-webkit-scrollbar-thumb/);assert.equal(JSON.parse(fs.readFileSync('public/manifest.json')).background_url,'/background.html?v=060')});
+test('scrollbar is styled inline and background URL is versioned',()=>{const html=fs.readFileSync('index.html','utf8');assert.match(html,/scrollbar-color:#686e82 transparent/);assert.match(html,/::-webkit-scrollbar-thumb/);assert.equal(JSON.parse(fs.readFileSync('public/manifest.json')).background_url,'/background.html?v=100')});
 test('player navigation respects permissions and hides GM controls',()=>{
  const vm=require('node:vm');
  const app={innerHTML:''};

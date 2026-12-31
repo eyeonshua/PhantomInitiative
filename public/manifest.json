@@ -1,16 +1,16 @@
 {
   "name": "Phantom Initiative",
-  "version": "0.9.1",
+  "version": "1.0.0",
   "manifest_version": 1,
   "author": "eyeonshua",
-  "description": "A stylish D&D combat tracker.",
+  "description": "Track D&D 5e initiative, rounds, HP and armor class with linked tokens, group rolls and player controls.",
   "icon": "/sword-v4.svg",
   "action": {
     "title": "Phantom Initiative",
     "icon": "/sword-v4.svg",
-    "popover": "/?v=091",
+    "popover": "/?v=100",
     "height": 620,
     "width": 440
   },
-  "background_url": "/background.html?v=091"
+  "background_url": "/background.html?v=100"
 }

@@ -103,7 +103,14 @@ function syncItems(items){
   }
  });
 }
-function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;u.hasInitiative=true;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
+// A room broadcast cannot target only the players allowed to see initiative.
+function hiddenInitiative(){
+ return (state.global.hideUntilStart&&!state.round)||!state.global.initiative||
+  party.some(p=>p.role!=='GM'&&!perms(p.id).initiative);
+}
+function initiativeRoll(u,mod,privateRoll=state.global.hideRolls){
+ privateRoll=privateRoll||hiddenInitiative();
+ const r=roll('1d20'+(mod>=0?'+'+mod:mod));u.mod=mod;u.init=r.total;u.hasInitiative=true;const result={...r,name:u.name+' (initiative)',private:privateRoll};log(result);if(!demo&&!privateRoll)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 function groupMembers(u){return state.units.filter(x=>x.baseName===u.baseName)}
 // Group by the original token name, never by a stripped numeric suffix.
 function editTargets(u,player=null){
@@ -152,7 +159,7 @@ function groupControl(u,gm){
  if(count<2)return '';
  return `<label class="linkrow"><input type="checkbox" data-field="linked" data-id="${esc(u.id)}" ${u.linked===false?'':'checked'}>Edit together (${count})<small>${u.linked===false?'Individual edits':'HP &amp; TEMP stay separate'}</small></label>`;
 }
-function groupRoll(u,mod){const members=groupMembers(u);if(members.length<2)return;const r=roll('1d20'+(mod>=0?'+'+mod:mod));for(const member of members){member.mod=mod;member.init=r.total;member.hasInitiative=true}const result={...r,name:u.baseName+' ×'+members.length+' (group initiative)',private:state.global.hideRolls};log(result);if(!demo&&!result.private)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
+function groupRoll(u,mod){const members=groupMembers(u);if(members.length<2)return;const r=roll('1d20'+(mod>=0?'+'+mod:mod));for(const member of members){member.mod=mod;member.init=r.total;member.hasInitiative=true}const result={...r,name:u.baseName+' ×'+members.length+' (group initiative)',private:state.global.hideRolls||hiddenInitiative()};log(result);if(!demo&&!result.private)OBR.broadcast.sendMessage(DICE,result,{destination:'REMOTE'}).catch(fail)}
 async function clearAll(){if(!demo){const m=await OBR.room.getMetadata();const requests=m[KEY+'/imports/'+me];state.importedRequests=[...new Set([...(state.importedRequests||[]),...(Array.isArray(requests)?requests.map(r=>r?.id).filter(Boolean):[])])]}state.units=[];state.active=null;state.round=0;expanded.clear()}
 let pendingRoll='';
 function rollTargets(){
@@ -176,7 +183,7 @@ function rollAll(confirmed=''){
   if(!groups.has(id))groups.set(id,[]);
   groups.get(id).push(u);
  }
- const results=[];
+ const results=[],privateRoll=state.global.hideRolls||hiddenInitiative();
  for(const members of groups.values()){
   const die=roll('1d20').total, byMod=new Map();
   for(const u of members){
@@ -188,12 +195,12 @@ function rollAll(confirmed=''){
   for(const [mod,units] of byMod){
    const name=units.length===1?units[0].name:units[0].baseName+' ×'+units.length;
    results.push({name:name+' (initiative)',expr:'1d20'+(mod>=0?'+':'')+mod,
-    values:[die],mod,total:die+mod,private:state.global.hideRolls});
+    values:[die],mod,total:die+mod,private:privateRoll});
   }
  }
  logs=[...results,...logs].slice(0,30);
  notice='';
- if(!demo&&!state.global.hideRolls){
+ if(!demo&&!privateRoll){
   for(let i=0;i<results.length;i+=8){
    OBR.broadcast.sendMessage(DICE,{initiativeBatch:results.slice(i,i+8)},{destination:'REMOTE'}).catch(fail);
   }
@@ -345,7 +352,7 @@ function renderSettings(){
  <section><h2>Encounter privacy</h2>${toggle('hideUntilStart','Hide other combatants until combat starts')}
  <p>Players can still prepare their own tokens.</p>${toggle('hideRolls','Private GM rolls')}</section>`;
  else content=`<section><h2>Room visibility</h2>${toggle('initiative','Show initiative values')}${toggle('health','Show health indicators')}
- <p>Turning a setting off here overrides player permissions. Health indicators also control skulls and shared HP bars.</p></section>
+ <p>Room switches override player permissions. Hiding initiative from anyone also keeps initiative rolls out of the shared feed. Health controls skulls and shared HP bars.</p></section>
  <section><h2>Player permissions</h2>${players.map(x=>`<div class="perm"><b>${esc(x.name)}</b>${Object.keys(defaults).map(k=>`<label class="switch"><span>${permissionLabels[k]}</span><input type="checkbox" role="switch" data-player="${esc(x.id)}" data-perm="${k}" ${(state.permissions[x.id]?.[k]??true)?'checked':''}></label>`).join('')}</div>`).join('')||'<p>Individual controls appear when players join.</p>'}</section>`;
  return `<nav aria-label="Settings">${tabs}</nav><div class="prefs">${content}</div>`;
 }

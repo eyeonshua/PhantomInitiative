@@ -146,6 +146,17 @@ function hudRows(metadata,gm,me){
   });
  }catch{return []}
 }
+// Undoing a deletion can restore a map token with its previous ID.
+function deletedAfterScan(m,present,removed){
+ const tracked=new Set(m[KEY+'/trackedTokens']||[]);
+ const data=m[KEY]||{};
+ if(data.activeToken)tracked.add(data.activeToken);
+ for(const view of Object.values(data.views||{})){
+  for(const u of view.units||[])if(u.token)tracked.add(u.token);
+ }
+ return [...new Set([...(m[KEY+'/deleted']||[]),...removed])]
+  .filter(id=>tracked.has(id)&&!present.has(id));
+}
 async function startSceneWatch(gm,me){
   const DELETED=KEY+'/deleted', MARK=KEY+'/highlight';
   let known=null, metadata=await OBR.room.getMetadata(), serial=Promise.resolve(), current='', markerId=null;
@@ -185,7 +196,17 @@ async function startSceneWatch(gm,me){
   }
   async function scan(items,track=true){
     const ids=new Set(items.filter(i=>i.layer==='CHARACTER').map(i=>i.id));
-    if(gm&&track&&known){const removed=[...known].filter(id=>!items.some(i=>i.id===id));if(removed.length){const m=await OBR.room.getMetadata();const linked=new Set(Object.values(m[KEY]?.views||{}).flatMap(v=>v.units.map(u=>u.token)));const gone=removed.filter(id=>linked.has(id)||id===m[KEY]?.activeToken|| (m[KEY+'/trackedTokens']||[]).includes(id));if(gone.length){metadata={...m,[DELETED]:[...new Set([...(m[DELETED]||[]),...gone])]};await OBR.room.setMetadata({[DELETED]:metadata[DELETED]})}}}
+    if(gm){
+      const removed=track&&known?[...known].filter(id=>!ids.has(id)&&!items.some(i=>i.id===id)):[];
+      if(removed.length||(metadata[DELETED]||[]).some(id=>ids.has(id))){
+        const m=await OBR.room.getMetadata();
+        const next=deletedAfterScan(m,ids,removed);
+        if(JSON.stringify(m[DELETED]||[])!==JSON.stringify(next)){
+          await OBR.room.setMetadata({[DELETED]:next});
+          metadata={...metadata,[DELETED]:next};
+        }
+      }
+    }
     known=ids;await overlays(items);
   }
   OBR.scene.grid.onChange(()=>enqueue(async()=>{if(await OBR.scene.isReady())await overlays(await OBR.scene.items.getItems())}));
