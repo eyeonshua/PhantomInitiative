@@ -60,7 +60,11 @@ input::-webkit-inner-spin-button{appearance:none}
 .fields button{align-self:end}
 .initoptions label{max-width:68px}
 .group-roll,[data-action=tokens],.dice [data-die]{border:1px solid #73658f}
-input[name=delta]{width:88px;font-size:13px}
+.hp{text-align:center;color:var(--muted)}
+[data-remove]{margin-left:auto}
+.limits{display:block;margin:0 0 8px}
+.log summary{color:var(--accent);font-size:12px;cursor:pointer;padding-top:4px}
+.log details p{max-height:112px;overflow:auto;font-size:12px;margin:5px 0;line-height:1.6}
 .ownerlabel,select{flex:1;min-width:80px;font-size:13px}
 [data-remove]{color:#ffadb8!important}
 footer{padding:0 14px}

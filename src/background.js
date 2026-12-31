@@ -1,4 +1,4 @@
-import OBR, { buildShape } from '@owlbear-rodeo/sdk';
+import OBR, { buildShape, buildImage } from '@owlbear-rodeo/sdk';
 const KEY='com.phantominitiative.tracker';
 let queue=Promise.resolve();
 OBR.onReady(async()=>{
@@ -60,10 +60,71 @@ OBR.onReady(async()=>{
 });
 
 // Local overlays are rendered independently for each viewer; they are not map tokens.
+const SKULL=KEY+'/skull';
+function dimensions(token,dpi){
+    const ratio=dpi/(token.grid?.dpi||dpi);
+    const w=Math.abs((token.image?.width||dpi)*(token.scale?.x||1)*ratio),h=Math.abs((token.image?.height||dpi)*(token.scale?.y||1)*ratio);
+    const anchor=token.grid?.offset||{x:(token.image?.width||dpi)/2,y:(token.image?.height||dpi)/2};
+    const dx=((token.image?.width||dpi)/2-anchor.x)*(token.scale?.x||1)*ratio,dy=((token.image?.height||dpi)/2-anchor.y)*(token.scale?.y||1)*ratio;
+    const a=(token.rotation||0)*Math.PI/180;
+    const center={x:token.position.x+dx*Math.cos(a)-dy*Math.sin(a),y:token.position.y+dx*Math.sin(a)+dy*Math.cos(a)};
+    return {center,w,h};
+}
+// The GM reads the same local encounter as the tracker. Players use only their filtered view.
+function deadTokens(metadata,gm,me){
+  const data=metadata[KEY];
+  if(!data?.showSkulls)return new Set();
+  if(!gm)return new Set((data.views?.[me]?.units||[]).filter(u=>u.health==='Dead').map(u=>u.token).filter(Boolean));
+  try{
+    const saved=JSON.parse(localStorage.getItem(KEY+':'+metadata[KEY+'/room-key']+':'+me));
+    return new Set((saved?.units||[]).filter(u=>u.token&&u.hp<=0).map(u=>u.token));
+  }catch{return new Set()}
+}
+async function syncSkulls(items,dead,gm){
+  const targets=items.filter(t=>dead.has(t.id)&&t.layer==='CHARACTER'&&(gm||t.visible!==false));
+  const existing=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[SKULL]);
+  if(!targets.length&&!existing.length)return;
+  const dpi=await OBR.scene.grid.getDpi();
+  const pending=new Map(targets.map(t=>[t.id,t]));
+  const signature=t=>JSON.stringify([dpi,t.grid,t.image?.width,t.image?.height,t.scale,t.rotation]);
+  const remove=[];
+  for(const item of existing){
+    const token=pending.get(item.attachedTo);
+    if(token&&item.metadata[SKULL]===signature(token))pending.delete(token.id);
+    else remove.push(item.id);
+  }
+  if(remove.length)await OBR.scene.local.deleteItems(remove);
+  const add=[];
+  for(const token of pending.values()){
+    const {center,w,h}=dimensions(token,dpi);
+    const scale=Math.min(w,h)*0.68/dpi;
+    const image={url:new URL('/skull-dead.svg',location.href).href,mime:'image/svg+xml',width:512,height:512};
+    const skull=buildImage(image,{dpi:512,offset:{x:256,y:256}})
+      .name('Phantom · 0 HP').layer('ATTACHMENT').position(center).scale({x:scale,y:scale})
+      .attachedTo(token.id).disableAttachmentBehavior(['COPY','ROTATION','SCALE','LOCKED'])
+      .locked(true).disableHit(true).metadata({[SKULL]:signature(token)}).build();
+    add.push(skull);
+  }
+  if(add.length)await OBR.scene.local.addItems(add);
+}
 async function startSceneWatch(gm,me){
   const DELETED=KEY+'/deleted', MARK=KEY+'/highlight';
   let known=null, metadata=await OBR.room.getMetadata(), serial=Promise.resolve(), current='', markerId=null;
   const enqueue=fn=>{serial=serial.then(fn).catch(e=>console.warn('Phantom scene integration',e));return serial};
+  let hadSkulls=false;
+  async function overlays(items){
+    const dead=deadTokens(metadata,gm,me);
+    if(dead.size||hadSkulls){
+      hadSkulls=true;
+      try{await syncSkulls(items,dead,gm);hadSkulls=dead.size>0}
+      catch(e){console.warn('Phantom skull overlay',e)}
+    }
+    await highlight(items);
+  }
+  if(gm)window.addEventListener('storage',e=>{
+    if(e.key!==KEY+':'+metadata[KEY+'/room-key']+':'+me)return;
+    enqueue(async()=>{if(await OBR.scene.isReady())await overlays(await OBR.scene.items.getItems())});
+  });
   async function highlight(items){
     const data=metadata[KEY]||{}, target=gm?data.activeToken:data.views?.[me]?.activeToken;
     const token=items.find(i=>i.id===target&&i.layer==='CHARACTER');
@@ -74,12 +135,7 @@ async function startSceneWatch(gm,me){
     if(markerId){await OBR.scene.local.deleteItems([markerId]);markerId=null;current=''}
     if(!token||(!gm&&token.visible===false)){current='';return}
     const dpi=await OBR.scene.grid.getDpi();
-    const ratio=dpi/(token.grid?.dpi||dpi);
-    const w=Math.abs((token.image?.width||dpi)*(token.scale?.x||1)*ratio),h=Math.abs((token.image?.height||dpi)*(token.scale?.y||1)*ratio);
-    const anchor=token.grid?.offset||{x:(token.image?.width||dpi)/2,y:(token.image?.height||dpi)/2};
-    const dx=((token.image?.width||dpi)/2-anchor.x)*(token.scale?.x||1)*ratio,dy=((token.image?.height||dpi)/2-anchor.y)*(token.scale?.y||1)*ratio;
-    const a=(token.rotation||0)*Math.PI/180;
-    const center={x:token.position.x+dx*Math.cos(a)-dy*Math.sin(a),y:token.position.y+dx*Math.sin(a)+dy*Math.cos(a)};
+    const {center,w,h}=dimensions(token,dpi);
     const marker=buildShape().shapeType('CIRCLE').width(w*1.14).height(h*1.14).position(center).layer('CHARACTER').fillColor(color).fillOpacity(opacity).strokeColor(color).strokeOpacity(opacity).strokeWidth(2).name('Phantom current turn').locked(true).metadata({[MARK]:true}).build();
     // Attach the local overlay to the real map token so it follows dragging.
     marker.attachedTo=token.id;
@@ -89,10 +145,10 @@ async function startSceneWatch(gm,me){
   async function scan(items,track=true){
     const ids=new Set(items.filter(i=>i.layer==='CHARACTER').map(i=>i.id));
     if(gm&&track&&known){const removed=[...known].filter(id=>!items.some(i=>i.id===id));if(removed.length){const m=await OBR.room.getMetadata();const linked=new Set(Object.values(m[KEY]?.views||{}).flatMap(v=>v.units.map(u=>u.token)));const gone=removed.filter(id=>linked.has(id)||id===m[KEY]?.activeToken|| (m[KEY+'/trackedTokens']||[]).includes(id));if(gone.length){metadata={...m,[DELETED]:[...new Set([...(m[DELETED]||[]),...gone])]};await OBR.room.setMetadata({[DELETED]:metadata[DELETED]})}}}
-    known=ids;await highlight(items);
+    known=ids;await overlays(items);
   }
   OBR.scene.items.onChange(items=>enqueue(()=>scan(items)));
-  OBR.room.onMetadataChange(m=>{metadata=m;enqueue(async()=>{if(await OBR.scene.isReady())await highlight(await OBR.scene.items.getItems())})});
-  OBR.scene.onReadyChange(ready=>{known=null;current='';markerId=null;if(ready)enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)})});
-  if(await OBR.scene.isReady())await enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)});
+  OBR.room.onMetadataChange(m=>{metadata=m;enqueue(async()=>{if(await OBR.scene.isReady())await overlays(await OBR.scene.items.getItems())})});
+  OBR.scene.onReadyChange(ready=>{known=null;current='';markerId=null;if(ready)enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]||i.metadata?.[SKULL]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)})});
+  if(await OBR.scene.isReady())await enqueue(async()=>{const stale=(await OBR.scene.local.getItems()).filter(i=>i.metadata?.[MARK]||i.metadata?.[SKULL]);if(stale.length)await OBR.scene.local.deleteItems(stale.map(i=>i.id));await scan(await OBR.scene.items.getItems(),false)});
 }

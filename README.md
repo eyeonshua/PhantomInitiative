@@ -6,7 +6,7 @@ Phantom Initiative is a combat tracker extension for [Owlbear Rodeo](https://www
 
 Built for Dungeon Masters and players alike, Phantom Initiative helps keep combat organized without constantly switching between tools or interrupting the flow of a session.
 
-**Current version:** 0.6.0 · **Status:** Active development
+**Current version:** 0.7.0 · **Status:** Active development
 
 ## Installation
 
@@ -109,20 +109,27 @@ Health indicators update automatically as HP changes. Temporary HP does not affe
 
 #### Quick Damage and Healing
 
-Use the GM's quick adjustment field to apply damage or healing without calculating the new HP manually.
+Type directly in **HP**. GMs can press Enter or leave the field. Players with permission to edit their own stats use **Save stats**.
+
+With 20 HP and 6 temporary HP, entering `-10` leaves 16 HP and 0 temporary HP.
 
 | Input | Result |
 | --- | --- |
+| `15` | Set HP to 15 and keep temporary HP. |
 | `-15` | Apply 15 damage. |
 | `+10` | Restore 10 HP. |
 
 Damage absorbs temporary HP first, then reduces normal HP. Healing restores normal HP without replenishing temporary HP. Current HP is kept between zero and maximum HP.
 
+#### Skull markers
+
+At zero HP, a skull appears over the linked map token and follows it as it moves. Healing above zero or removing the combatant clears the skull. The GM can toggle **Settings → Battlefield → Show skulls on tokens at 0 HP**. This starts enabled. Players only see skulls when they can see the token and its Dead health indicator.
+
 ### Dice Roller and Roll Feed
 
 Roll dice directly inside Phantom Initiative, with results displayed in the extension's roll feed.
 
-**Supported dice:** D4, D6, D8, D10, D12, D20, and D100.
+Use the D4, D6, D8, D10, D12, D20, and D100 shortcuts or enter a custom expression.
 
 | Example | Result |
 | --- | --- |
@@ -132,7 +139,7 @@ Roll dice directly inside Phantom Initiative, with results displayed in the exte
 | `4d8-2` | Roll four D8s and subtract two. |
 
 - Quick buttons for every supported die type.
-- Custom dice expressions with up to 50 dice of one type per roll.
+- Roll 1–999 dice with 1–999 sides each, including `999d20`, `1d999` and `999d999+5`. For more than 12 dice, select **View dice** in the feed to expand individual results.
 - Public results broadcast to the room, including initiative and group initiative rolls.
 - A roll feed showing the expression, individual dice results, modifier, and total (up to 30 recent entries per open tracker).
 - **Private GM Rolls:** Keep GM dice results in the GM's own feed rather than broadcasting them to players. Initiative totals may still be visible if initiative sharing is enabled.
@@ -226,10 +233,6 @@ Phantom Initiative is an actively developed extension, not a complete D&D rules 
 - Initiative ties use insertion order; zero-HP creatures are not automatically skipped.
 - Dice rolls are client-generated. The roll feed is not a permanent combat history.
 - Recent context menu changes and highlight behavior still require live SDK and multiplayer verification; automated tests simulate SDK behavior.
-
-## Roadmap
-
-Potential future additions include conditions and durations, concentration tracking, death saving throws, initiative advantage and disadvantage, Roll All Initiative, combat history, spell and ability notes, encounter presets, and improved native permission integration. These are not included in v0.6.0.
 
 ---
 
